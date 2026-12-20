@@ -13,7 +13,7 @@
 // mode (MXCSR: the host's FTZ / DAZ), so a group gives the same words on any thread. The workers run at time-critical priority on Windows, as
 // the host's audio thread does, so a job they hold is not preempted by ordinary threads.
 
-#include <immintrin.h>
+#include "simd/x86.h"
 
 #include <atomic>
 #include <cstdint>

@@ -18,14 +18,14 @@
 
 #include "fx/sharc.h"
 
-#include <immintrin.h>
+#include "simd/x86.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 
-#if !defined(__AVX2__)
-#error "source/synth/lanes.h needs an AVX2 build (/arch:AVX2)"
+#if !defined(__AVX2__) && !defined(__aarch64__) && !defined(_M_ARM64)
+#error "source/synth/lanes.h needs an AVX2 build (/arch:AVX2), or arm64 through SIMDe"
 #endif
 
 namespace nordvst::synth {

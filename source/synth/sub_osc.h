@@ -80,7 +80,7 @@ inline float wrap1(float x) {
 // The same, per lane: 0 .. 2 in the register, any other lane (never, for a pitch) by the scalar,
 // out of line so that the register's path inlines into the stages' loops (MSVC kept the whole
 // function a call, sixteen a call of a two-lane stage).
-__declspec(noinline) inline FV wrap1Lanes(FV x) {
+NORDVST_NOINLINE inline FV wrap1Lanes(FV x) {
     for (int k = 0; k < FV::kWidth; ++k) x.setLane(k, wrap1(x.lane(k)));
     return x;
 }

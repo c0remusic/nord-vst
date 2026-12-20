@@ -24,7 +24,7 @@
 #include "synth/shapes.h"
 #include "synth/unison.h"
 
-#include <immintrin.h>
+#include "simd/x86.h"
 
 #include <chrono>
 #include <cmath>

@@ -52,7 +52,7 @@
 #include "synth/unison_tables.h"
 #include "synth/unison_variant_tables.h"
 
-#include <immintrin.h>
+#include "simd/x86.h"
 
 #include <algorithm>
 #include <array>

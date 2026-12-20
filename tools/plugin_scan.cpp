@@ -158,10 +158,11 @@ int main(int argc, char** argv) {
     juce::Array<juce::File> targets;
     for (const auto& arg : args) {
         const juce::File path(arg);
-        if (asDir || path.isDirectory()) {
+        // a folder of plugins; on macOS a .vst3 is itself a folder (a bundle), and the plugin
+        if (asDir || (path.isDirectory() && !path.hasFileExtension("vst3"))) {
             for (const auto& entry :
-                 juce::RangedDirectoryIterator(path, true, "*.vst3"))
-                targets.add(entry.getFile());
+                 juce::RangedDirectoryIterator(path, true, "*.vst3", juce::File::findFilesAndDirectories))
+                if (!entry.getFile().getParentDirectory().hasFileExtension("vst3")) targets.add(entry.getFile());
         } else {
             targets.add(path);
         }

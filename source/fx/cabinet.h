@@ -21,7 +21,7 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <immintrin.h>
+#include "simd/x86.h"
 #include <iterator>
 
 namespace nordvst::fx {

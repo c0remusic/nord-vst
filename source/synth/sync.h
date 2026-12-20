@@ -42,7 +42,7 @@
 #include "synth/sharc40.h"
 #include "synth/sub_osc.h"
 
-#include <immintrin.h>
+#include "simd/x86.h"
 
 #include <algorithm>
 #include <cmath>

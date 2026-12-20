@@ -29,7 +29,7 @@
 #include "synth/wave_bank.h"
 #include "synth/waves.h"
 
-#include <immintrin.h>
+#include "simd/x86.h"
 
 #include <algorithm>
 #include <chrono>

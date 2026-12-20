@@ -17,7 +17,7 @@
 
 #include <array>
 #include <cstdint>
-#include <immintrin.h>
+#include "simd/x86.h"
 #include <vector>
 
 namespace nordvst::fx::rvb {

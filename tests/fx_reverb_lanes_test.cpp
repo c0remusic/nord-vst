@@ -16,8 +16,7 @@
 #include <cstring>
 #include <memory>
 #include <vector>
-#include <xmmintrin.h>
-#include <pmmintrin.h>
+#include "simd/x86.h"
 
 namespace fx = nordvst::fx;
 

@@ -90,6 +90,17 @@ NW1, ce qui reste vrai : le codec piano est un autre codec.
   `cmake --build build-tests --config Release --parallel`, puis
   `ctest --test-dir build-tests -C Release --output-on-failure`. Générateur
   multi-config : `--config` et `-C Release` sont obligatoires.
+- **macOS (Apple Silicon)** : `cmake -S . -B build-tests -G Ninja -DCMAKE_BUILD_TYPE=Release
+  -DNORDVST_BUILD_PLUGIN=OFF`, `cmake --build build-tests`, `ctest --test-dir build-tests`.
+  Plugin : `-B build-plugin` sans l'option, cibles `NordVST_VST3`, `NordVST_AU`,
+  `NordVST_Standalone`. Les intrinsics AVX2 passent par SIMDe (`source/simd/x86.h`,
+  seul point d'inclusion des intrinsics) ; le shim y remplace ce que SIMDe ne traduit
+  pas au mot près : FMA fusionnées, conversions float→int hors plage (`0x80000000`),
+  MXCSR FTZ/DAZ sur FPCR.FZ. Les fonctions `float` de la libm passent par
+  `source/simd/cr_math.h` (double puis un arrondi) : le `sinf`/`exp2f`/`tanf` d'Apple
+  diffère de l'UCRT. Restent hors d'atteinte : `fx_mod1`, `fx_mod2`, `fx_delay`, dont
+  les goldens encodent le `sinf` UCRT des signaux de test et le `tanhf` UCRT du delay
+  ANALOG (écarts d'un ulp).
 - Master n'avance que sur gate vert : skill `gate` (~45 min à froid, en tâche
   de fond). Un seul gate à la fois sur le worktree partagé : se coordonner
   avant de lancer.

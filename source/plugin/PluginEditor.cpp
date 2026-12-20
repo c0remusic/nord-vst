@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "NativePath.h"
 
 #include "PanelBridge.h"
 #include "PanelGesture.h"
@@ -1456,7 +1457,7 @@ void NordVstEditor::move(Move m, int direction, Walk w) {
     if (!to) return;
     // through open(), as the browser and the sound lists: one load path for every pick (off the
     // message thread, editor_steps). The patches are built from these grids, so the file is in it.
-    const int index = patches.files.indexOf(juce::File(grid[std::size_t(to->bank)][std::size_t(to->slot)].wstring().c_str()));
+    const int index = patches.files.indexOf(nordvst::fileOf(grid[std::size_t(to->bank)][std::size_t(to->slot)]));
     jassert(index >= 0);
     if (index >= 0) open(w, index);
 }
@@ -1607,7 +1608,7 @@ NordVstEditor::Library NordVstEditor::readLibrary(const juce::File& folder, cons
             for (std::size_t b = 0; b < grid.size(); ++b)
                 for (std::size_t i = 0; i < grid[b].size(); ++i)
                     if (!grid[b][i].empty()) {
-                        p.files.add(juce::File(grid[b][i].wstring().c_str()));
+                        p.files.add(nordvst::fileOf(grid[b][i]));
                         p.places.push_back({s, nordvst::ns4::PatchKind(k), {int(b), int(i)}});
                         p.groups.push_back(NordVstProcessor::scannedCategory(p.files.getReference(p.files.size() - 1)));
                     }
@@ -1673,7 +1674,7 @@ std::optional<nordvst::ns4::Place> NordVstEditor::freePlace() const {
 juce::File NordVstEditor::ownAt(const nordvst::ns4::Place& at) const {
     const auto& grid = ownPrograms();
     if (std::size_t(at.bank) >= grid.size() || grid[std::size_t(at.bank)][std::size_t(at.slot)].empty()) return {};
-    return juce::File(grid[std::size_t(at.bank)][std::size_t(at.slot)].wstring().c_str());
+    return nordvst::fileOf(grid[std::size_t(at.bank)][std::size_t(at.slot)]);
 }
 
 juce::File NordVstEditor::ownFile(const juce::String& name, const juce::File& replaced) const {

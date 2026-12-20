@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "NativePath.h"
 #include "PanelBridge.h"
 #include "PanelGesture.h"
 #include "PluginEditor.h"
@@ -17,6 +18,9 @@ namespace {
 juce::File findContentDirectory();
 
 // Found once: a walk of the disk, and the editor asks for it on every paint (programFile).
+using nordvst::nativePath;
+using nordvst::fileOf;
+
 const juce::File& contentDirectory() {
     static const juce::File content = findContentDirectory();
     return content;
@@ -65,7 +69,7 @@ std::unique_ptr<nordvst::nsmp::Instrument> decodeSample(const juce::File& file) 
 // says between two strokes that it is no longer wanted.
 std::unique_ptr<nordvst::npno::StreamedPiano> openPiano(const juce::File& file,
                                                         const std::function<bool()>& cancelled = {}) {
-    auto loaded = nordvst::npno::StreamedPiano::open(std::filesystem::path(file.getFullPathName().toWideCharPointer()),
+    auto loaded = nordvst::npno::StreamedPiano::open(nativePath(file),
                                                      nordvst::npno::kHeadPages, cancelled);
     return loaded && loaded->instrument().ok ? std::move(loaded) : nullptr;
 }
@@ -158,23 +162,20 @@ NordVstProcessor::panelLayout() {
 // writes from the Nord Stage 4 OS update (never committed). Read once for the process, by the
 // first instance, and immutable afterwards.
 static const nordvst::synth::WaveBank& sharedWaveBank() {
-    static const nordvst::synth::WaveBank bank = nordvst::synth::loadWaveBank(std::filesystem::path(
-        contentDirectory().getChildFile("firmware").getChildFile("ns4_bank0_CODE.bin").getFullPathName().toWideCharPointer()));
+    static const nordvst::synth::WaveBank bank = nordvst::synth::loadWaveBank(nativePath(contentDirectory().getChildFile("firmware").getChildFile("ns4_bank0_CODE.bin")));
     return bank;
 }
 
 // OSC TYPE W2's wave tables: content/wave2/bank0_CODE.bin, the Wave 2 OS v1.24 (never committed), read once likewise.
 static const nordvst::synth::w2::WaveTableImage& sharedW2Tables() {
-    static const nordvst::synth::w2::WaveTableImage image = nordvst::synth::w2::loadWaveTables(std::filesystem::path(
-        contentDirectory().getChildFile("wave2").getChildFile("bank0_CODE.bin").getFullPathName().toWideCharPointer()));
+    static const nordvst::synth::w2::WaveTableImage image = nordvst::synth::w2::loadWaveTables(nativePath(contentDirectory().getChildFile("wave2").getChildFile("bank0_CODE.bin")));
     return image;
 }
 
 // OSC TYPE W2's FM words: content/wave2/fm_words.bin, which tools/wave2/w2_fm_words.py writes from the
 // Wave 2 OS (never committed), read once likewise.
 static const nordvst::synth::w2::FmBank& sharedW2Fm() {
-    static const nordvst::synth::w2::FmBank bank = nordvst::synth::w2::loadFmBank(std::filesystem::path(
-        contentDirectory().getChildFile("wave2").getChildFile("fm_words.bin").getFullPathName().toWideCharPointer()));
+    static const nordvst::synth::w2::FmBank bank = nordvst::synth::w2::loadFmBank(nativePath(contentDirectory().getChildFile("wave2").getChildFile("fm_words.bin")));
     return bank;
 }
 
@@ -1757,7 +1758,7 @@ std::vector<std::uint8_t> NordVstProcessor::fileHead(const juce::File& file) {
 
 namespace {
 
-std::filesystem::path pathOf(const juce::File& f) { return f.getFullPathName().toWideCharPointer(); }
+std::filesystem::path pathOf(const juce::File& f) { return nativePath(f); }
 
 // What a patch says of itself: its place, and its category (empty: none).
 struct PatchHead {
@@ -1793,7 +1794,7 @@ public:
             const std::lock_guard<std::mutex> lock(mutex_);
             if (const auto it = read_.find(e.path().native()); it != read_.end() && it->second.first == stamp) return it->second.second.slot;
         }
-        auto head = readPatchHead(juce::File(e.path().wstring().c_str()));   // unlocked: a slow disk holds no other instance
+        auto head = readPatchHead(fileOf(e.path()));   // unlocked: a slow disk holds no other instance
         const std::lock_guard<std::mutex> lock(mutex_);
         if (!head.read) {   // held by another program: tried again at the next scan
             read_.erase(e.path().native());

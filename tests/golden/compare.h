@@ -7,9 +7,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
-#if defined(_M_X64) || defined(__x86_64__) || defined(__SSE__)
-#include <xmmintrin.h>
-#endif
+#include "simd/x86.h"
 
 namespace golden {
 
@@ -28,11 +26,7 @@ inline bool close(std::uint32_t got, std::uint32_t want, float tolerance = kTole
     return std::fabs(a - b) <= tolerance * std::fmax(std::fmax(std::fabs(a), std::fabs(b)), 1.0e-3f);
 }
 
-// DAZ and FTZ, as juce::ScopedNoDenormals sets them in the plugin.
-inline void flushDenormals() {
-#if defined(_M_X64) || defined(__x86_64__) || defined(__SSE__)
-    _mm_setcsr(_mm_getcsr() | 0x8040);
-#endif
-}
+// DAZ and FTZ, as juce::ScopedNoDenormals sets them in the plugin (on arm64, FPCR.FZ: simd/x86.h).
+inline void flushDenormals() { _mm_setcsr(_mm_getcsr() | 0x8040); }
 
 } // namespace golden

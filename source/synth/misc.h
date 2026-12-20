@@ -53,7 +53,7 @@
 #include "synth/sub_osc.h"
 #include "synth/sync.h"
 
-#include <immintrin.h>
+#include "simd/x86.h"
 
 #include <algorithm>
 #include <array>

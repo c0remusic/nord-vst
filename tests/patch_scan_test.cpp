@@ -19,7 +19,11 @@
 #include <cstdio>
 #include <iostream>
 #include <memory>
+#if defined(_WIN32)
 #include <share.h>
+#else
+#include <sys/stat.h>
+#endif
 #include <string>
 
 namespace {
@@ -165,9 +169,17 @@ void scans(const juce::File& patches) {
     // one another program holds is listed by name, and at its place once it is let go
     const auto held = mine.getChildFile("held.nordprog");
     check(processor.saveProgram(held, ns4::Place{3, 1}), "a program stored at D:12");
+#if defined(_WIN32)
     auto* lock = _wfsopen(held.getFullPathName().toWideCharPointer(), L"r+b", _SH_DENYRW);
     check(lock != nullptr && at(patches, "Mes programmes", {0, 0}) == "held.nordprog", "calibration: held, its place is not read");
     if (lock != nullptr) std::fclose(lock);
+#else
+    // no share modes here: a file no one may read stands for one another program holds
+    const auto heldPath = held.getFullPathName().toStdString();
+    const bool locked = ::chmod(heldPath.c_str(), 0) == 0;
+    check(locked && at(patches, "Mes programmes", {0, 0}) == "held.nordprog", "calibration: held, its place is not read");
+    ::chmod(heldPath.c_str(), 0644);
+#endif
     check(at(patches, "Mes programmes", {3, 1}) == "held.nordprog", "read once it is let go");
 
     const auto added = mine.getChildFile("added.nordprog");

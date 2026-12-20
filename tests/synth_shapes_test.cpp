@@ -17,7 +17,7 @@
 #include "golden/synth_shapes_rust.h"
 #include "synth/shapes.h"
 
-#include <immintrin.h>
+#include "simd/x86.h"
 
 #include <cmath>
 #include <cstdint>

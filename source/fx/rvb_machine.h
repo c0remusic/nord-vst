@@ -32,7 +32,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdint>
-#include <emmintrin.h>
+#include "simd/x86.h"
 #include <initializer_list>
 #include <vector>
 
