@@ -1,0 +1,132 @@
+"""SYNC Pulse 33 and Pulse 10: the golden grid tests/golden/synth_sync_pulse_py.h.
+
+SYNC 3, 4 and 5 (firmware types 30, 31, 32) run one stage, 0x122C5C, on three pulse words
+DM(0xC15AE) the ARM writes per type: 0x40000000, 0x55555580, 0x73333300 (nd-matrix-1's
+docs/research/data/synth-p-words.csv, p_index -236, VERIFIED by run there). nd-matrix-1's Rust
+(fw_sync3.rs) holds the first as a constant, so its golden grid covers SYNC 3 only; this grid is
+its firmware-exact Python model (synth_stage_sync3.py, 960 of 960 oracle words) fed each word:
+one oscillator before the output high pass, own weight 1, gain 1, the shape as the spread word;
+3 words x 4 increments x 5 shapes x 4 starts x 4 samples. The starts cover the whole cycle.
+
+kWord*: SYNC 2 (synth_stage_sync.py) to 5 at Q32 phase words on and about the slave's edges, all over
+the cycle, seeded: 4 waves x 3 increments x 14 shapes x 24 starts x 4 samples. kSetup*: the slave
+ratio as the stages store it and the shift FIX(-1 / h, 31), at 256 seeded shapes.
+
+Run (py -3.13 -I -B) against a COPY of nd-matrix-1's tools:
+    ndm1_synth_sync_pulse_py.py <copy>/tools
+"""
+import random
+import sys
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[1])
+import synth_stage_sync as sync  # noqa: E402
+import synth_stage_sync3 as sync3  # noqa: E402
+import synth_wave_model as m  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+PULSES = (0x40000000, 0x55555580, 0x73333300)   # SYNC 3, 4, 5: Square, Pulse 33, Pulse 10
+INCREMENTS = (0.002, 0.01, 0.03, 0.06)          # nd-matrix-1's grid increments (synth_stage_golden.py)
+SHAPES = (0.1, 0.25, 0.5, 0.7, 0.9)
+STARTS = (0.05, 0.3, 0.55, 0.8)
+
+
+def rows(pulse):
+    one, zero = m.f2u(1.0), m.f2u(0.0)
+    out = []
+    for dt in INCREMENTS:
+        for shape in SHAPES:
+            for start in STARTS:
+                ph0 = int(start * 2**32) | 0x1235   # off the dyadic grid, as nd-matrix-1's starts
+                lane = m.Lane(pitch=m.f2u(2.0 * float(m.ld(m.f2u(dt)))), phase1=ph0, phase2=0,
+                              shape_a=zero, shape_b=zero, ratio1=one, ratio2=one,
+                              weights=(zero, one, zero, zero), out_gain=one, spread=m.f2u(shape),
+                              pulse=pulse)
+                res, _, _ = sync3.stage_sync3([lane, lane], high_pass=False)
+                inc = m.fix(m.mul(m.ld(lane.pitch), m.ld(lane.ratio1)), 31)
+                for k in range(1, 5):
+                    ph = ((ph0 + k * inc) & 0xFFFFFFFF) / 2**32
+                    out.append((m.f2u(ph), m.f2u(inc / 2**32), m.f2u(shape), res[0][k - 1] & 0xFFFFFFFF))
+    return out
+
+
+WORD_INCREMENTS = (0.0005, 0.002, 0.03)
+WORD_SHAPES = 14    # random, and two where h rounded to nearest is a unit off the stored one
+WORD_STARTS = 24    # a row, 4 samples each, at a slave edge of one of the waves or near it
+SETUPS = 256        # random shapes whose stored h and FIX(-1 / h, 31) are kept
+
+
+def starts():
+    """(Q32 phase, increment, shape) of each start."""
+    rng = random.Random(4)
+    table = sync.table()
+    shapes = [0.0189, 0.547] + [rng.random() for _ in range(WORD_SHAPES - 2)]
+    out = []
+    for dt in WORD_INCREMENTS:
+        for shape in shapes:
+            h = float(sync.lookup(m.f2u(shape), table))
+            for _ in range(WORD_STARTS):
+                edge = rng.choice((0.0, 0.25, 0.3333, 0.45, 0.5, 0.55, 0.6667, 0.75))
+                at = (rng.randrange(int(h) + 1) + edge + rng.uniform(-3.0, 3.0) * dt * h) / h
+                out.append((int(at * 2**32) & 0xFFFFFFFF, m.f2u(dt), m.f2u(shape)))
+    return out
+
+
+def words(pulse, at):
+    """SYNC 3 on `pulse`, SYNC 2 on None: the 4 output words of each start."""
+    one, zero = m.f2u(1.0), m.f2u(0.0)
+    out = []
+    for ph0, dt, shape in at:
+        lane = m.Lane(pitch=m.f2u(2.0 * float(m.ld(dt))), phase1=ph0, phase2=0,
+                      shape_a=zero, shape_b=zero, ratio1=one, ratio2=one,
+                      weights=(zero, one, zero, zero), out_gain=one, spread=shape, pulse=pulse or 0)
+        res = (sync.stage_sync2([lane, lane]) if pulse is None
+               else sync3.stage_sync3([lane, lane], high_pass=False))[0]
+        out += [w & 0xFFFFFFFF for w in res[0]]
+    return out
+
+
+def setups():
+    """(shape, stored h, FIX(-1 / h, 31)) words."""
+    rng = random.Random(5)
+    table = sync.table()
+    out = []
+    for _ in range(SETUPS):
+        shape = m.f2u(rng.random())
+        out.append((shape, m.st(sync.lookup(shape, table)), sync.setup(m.f2u(0.01), shape, table)[6]))
+    return out
+
+
+def arr(name, v):
+    body = ',\n    '.join(', '.join('0x%08x' % x for x in v[i:i + 8]) for i in range(0, len(v), 8))
+    return f'inline constexpr std::uint32_t {name}[{len(v)}] = {{\n    {body}}};\n'
+
+
+def main():
+    grids = [rows(p) for p in PULSES]
+    n = len(grids[0])
+    first = grids[0]
+    assert all([x[:3] for x in g] == [x[:3] for x in first] for g in grids)
+    at, setup = starts(), setups()
+    text = ('// GENERATED by tools/ndm1_synth_sync_pulse_py.py from nd-matrix-1\'s Python model\n'
+            '// synth_stage_sync3.py (PolyForm Noncommercial 1.0.0); do not edit. SYNC 3, 4, 5 (0x122C5C)\n'
+            '// before the output high pass, one oscillator, on the pulse words of types 30, 31, 32.\n'
+            '#pragma once\n#include <cstdint>\n\nnamespace nordvst::golden::synth_sync_pulse {\n\n'
+            + 'inline constexpr std::uint32_t kPulse[3] = {%s};\n' % ', '.join('0x%08x' % p for p in PULSES)
+            + arr('kPhase', [x[0] for x in first]) + arr('kInc', [x[1] for x in first])
+            + arr('kShape', [x[2] for x in first])
+            + ''.join(arr(f'kOut{k}', [x[3] for x in g]) for k, g in zip((3, 4, 5), grids, strict=True))
+            + '// SYNC 2 (0x122A32, synth_stage_sync.py), 3, 4, 5 from Q32 phase words about the slave\'s edges:\n'
+            + '// a start, the words of the 4 samples after it.\n'
+            + arr('kWordPhase', [x[0] for x in at]) + arr('kWordInc', [x[1] for x in at])
+            + arr('kWordShape', [x[2] for x in at])
+            + ''.join(arr(f'kWordOut{k}', words(p, at)) for k, p in zip((2, 3, 4, 5), (None, *PULSES), strict=True))
+            + '// A shape, h as stored, FIX(-1 / h, 31).\n'
+            + arr('kSetupShape', [x[0] for x in setup]) + arr('kSetupRatio', [x[1] for x in setup])
+            + arr('kSetupShift', [x[2] for x in setup])
+            + '\n}  // namespace nordvst::golden::synth_sync_pulse\n')
+    (ROOT / 'tests/golden/synth_sync_pulse_py.h').write_text(text, encoding='utf-8', newline='\n')
+    print('rows', n, 'per word')
+
+
+main()

@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Nord workflow plugin — v24 panel</title>
+<style>
+:root {
+  --slate: #525c69;
+  --red: #b3141e;
+  --pale: #a3adb5;
+  --rule: #969ea6;
+  --ink-light: #eef1f4;
+  --ink-dark: #1c1e21;
+  --cap: #16181b;
+  --cap-red: #b02820;
+  --cap-light: #c4c7ca;
+  --lamp-off: #4a2222;
+  --lamp-on: #ff3b2f;
+  --led-on: #5abe3c;
+  --led-off: #2e3430;
+  --glass: #0a0d10;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 24px; background: #14161a; color: #e8ebee;
+  font: 13px/1.5 "Arial Narrow", Arial, sans-serif;
+}
+#readout {
+  font: 12px/1.4 "Cascadia Mono", Consolas, monospace; color: #9aa3ac;
+  margin: 0 0 12px; height: 18px;
+}
+#readout b { color: #ff6a5e; font-weight: 600; }
+#panel {
+  position: relative; background: var(--red); overflow: hidden;
+  border-radius: 6px; box-shadow: 0 18px 60px rgba(0,0,0,.6);
+}
+#panel *, .panel * { position: absolute; }
+.panel { background: var(--red); border-radius: 6px; overflow: hidden;
+         box-shadow: 0 18px 60px rgba(0,0,0,.6); }
+.plate { background: var(--slate); border-radius: 6px; }
+.plate.red { background: var(--red); }
+.box { border: 1px solid var(--rule); border-radius: 5px; background: none; }
+.box.plate { border: 0; background: var(--pale); }
+.header { background: var(--pale); border-radius: 4px; }
+.chassis { background: var(--red); border-radius: 4px; }
+.silk { white-space: pre; pointer-events: none; }
+.silk.light { color: var(--ink-light); }
+.silk.dark { color: var(--ink-dark); }
+
+.knob {
+  border-radius: 50%; background: radial-gradient(circle at 34% 28%, #3a3d43, #1a1c20 62%);
+  box-shadow: 0 1px 2px rgba(0,0,0,.55);
+}
+.knob i {
+  position: absolute; left: 50%; top: 8%; width: 2px; height: 34%;
+  margin-left: -1px; background: var(--ink-light); border-radius: 1px;
+}
+.button {
+  background: var(--cap); border-radius: 2px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.10), 0 1px 2px rgba(0,0,0,.5);
+}
+.button.red { background: var(--cap-red); }
+.button.light { background: var(--cap-light); }
+.button.art { background: none; border: none; box-shadow: none; }
+.button.on { box-shadow: inset 0 0 0 1px #ff6a5e, 0 0 8px rgba(255,80,60,.5); }
+.lamp { border-radius: 50%; background: var(--lamp-off); }
+.lamp.on { background: var(--lamp-on); box-shadow: 0 0 6px rgba(255,60,45,.9); }
+.rocker { background: var(--cap); border-radius: 3px; }
+.rocker b, .rocker i {
+  position: absolute; left: 50%; margin-left: -4px;
+  border: 4px solid transparent; width: 0; height: 0;
+}
+.rocker b { bottom: 8%; border-top-color: #ce342a; border-bottom: 0; }
+.rocker i { top: 8%; border-bottom-color: #969aa0; border-top: 0; }
+.fader { background: transparent; }
+.fader .slot {
+  position: absolute; left: 50%; top: 0; width: 3px; height: 100%;
+  margin-left: -1.5px; background: #14161a; border-radius: 2px;
+}
+.fader .grip {
+  position: absolute; left: 0; width: 100%; height: 13%;
+  background: linear-gradient(#2a2d33, #101215); border-radius: 2px;
+  box-shadow: 0 1px 3px rgba(0,0,0,.6);
+}
+.ladder { display: flex; flex-direction: column-reverse; gap: 1px; }
+.ladder span { position: static; flex: 1; background: var(--led-off); }
+.ladder span.on { background: var(--led-on); }
+.display {
+  background: var(--glass); border-radius: 2px;
+  box-shadow: inset 0 0 12px rgba(0,0,0,.9), 0 1px 0 rgba(255,255,255,.08);
+}
+.hit { cursor: pointer; }
+.hit:hover { outline: 1px solid rgba(255,120,100,.9); outline-offset: 1px; }
+</style>
+<p id="readout">click a control</p>
+<div id="panel" style="width:1338.00px;height:983.00px">
+<div class="plate" style="left:18.00px;top:18.00px;width:528.00px;height:348.00px;"></div>
+<div class="plate" style="left:18.00px;top:413.14px;width:540.00px;height:552.00px;"></div>
+<div class="plate" style="left:576.00px;top:413.14px;width:744.00px;height:552.00px;"></div>
+<div class="box plate" style="left:36.00px;top:51.00px;width:168.00px;height:72.00px;"></div>
+<div class="box plate" style="left:208.00px;top:51.00px;width:168.00px;height:72.00px;"></div>
+<div class="box plate" style="left:36.00px;top:127.00px;width:72.00px;height:168.00px;"></div>
+<div class="box plate" style="left:172.00px;top:127.00px;width:120.00px;height:84.00px;"></div>
+<div class="box plate" style="left:112.00px;top:215.00px;width:240.00px;height:120.00px;"></div>
+<div class="box plate" style="left:382.00px;top:51.00px;width:120.00px;height:108.00px;"></div>
+<div class="box plate" style="left:382.00px;top:163.00px;width:120.00px;height:72.00px;"></div>
+<div class="box plate" style="left:382.00px;top:239.00px;width:144.00px;height:108.00px;"></div>
+<div class="box plate" style="left:81.00px;top:446.14px;width:144.00px;height:240.00px;"></div>
+<div class="box plate" style="left:36.00px;top:690.14px;width:132.00px;height:84.00px;"></div>
+<div class="box plate" style="left:36.00px;top:778.14px;width:192.00px;height:72.00px;"></div>
+<div class="box plate" style="left:36.00px;top:854.14px;width:120.00px;height:60.00px;"></div>
+<div class="box plate" style="left:160.00px;top:854.14px;width:108.00px;height:72.00px;"></div>
+<div class="box plate" style="left:274.00px;top:446.14px;width:156.00px;height:120.00px;"></div>
+<div class="box plate" style="left:434.00px;top:446.14px;width:96.00px;height:72.00px;"></div>
+<div class="box plate" style="left:274.00px;top:608.14px;width:120.00px;height:72.00px;"></div>
+<div class="box plate" style="left:398.00px;top:608.14px;width:96.00px;height:72.00px;"></div>
+<div class="box plate" style="left:331.00px;top:722.14px;width:144.00px;height:204.00px;"></div>
+<div class="box plate" style="left:594.00px;top:446.14px;width:204.00px;height:240.00px;"></div>
+<div class="box plate" style="left:594.00px;top:690.14px;width:132.00px;height:84.00px;"></div>
+<div class="box plate" style="left:594.00px;top:778.14px;width:120.00px;height:60.00px;"></div>
+<div class="box plate" style="left:974.00px;top:446.14px;width:132.00px;height:72.00px;"></div>
+<div class="box plate" style="left:1110.00px;top:446.14px;width:180.00px;height:144.00px;"></div>
+<div class="box plate" style="left:829.00px;top:597.14px;width:432.00px;height:84.00px;"></div>
+<div class="box plate" style="left:802.00px;top:685.14px;width:384.00px;height:84.00px;"></div>
+<div class="box plate" style="left:1190.00px;top:685.14px;width:96.00px;height:72.00px;"></div>
+<div class="box plate" style="left:842.50px;top:773.14px;width:180.00px;height:84.00px;"></div>
+<div class="box plate" style="left:1026.50px;top:773.14px;width:108.00px;height:84.00px;"></div>
+<div class="box plate" style="left:1138.50px;top:773.14px;width:108.00px;height:84.00px;"></div>
+<div class="box plate" style="left:824.50px;top:861.14px;width:204.00px;height:84.00px;"></div>
+<div class="box plate" style="left:1032.50px;top:861.14px;width:120.00px;height:72.00px;"></div>
+<div class="box plate" style="left:1156.50px;top:861.14px;width:108.00px;height:72.00px;"></div>
+<div class="button hit" id="morph.wheel" style="left:43.40px;top:69.25px;width:48.00px;height:26.00px;" data-kind="button" data-at="33.7, 41.1 mm" data-legend="WHEEL"></div>
+<div class="button hit" id="morph.at" style="left:94.40px;top:69.25px;width:48.00px;height:26.00px;" data-kind="button" data-at="59.2, 41.1 mm" data-legend="A.T."></div>
+<div class="button hit" id="morph.ctrlped" style="left:145.46px;top:69.25px;width:48.00px;height:26.00px;" data-kind="button" data-at="84.7, 41.1 mm" data-legend="CTRLPED"></div>
+<div class="button hit" id="split.on" style="left:215.40px;top:69.25px;width:48.00px;height:26.00px;" data-kind="button" data-at="119.7, 41.1 mm" data-legend="SPLIT"></div>
+<div class="button hit" id="transp.on" style="left:266.40px;top:69.25px;width:48.00px;height:26.00px;" data-kind="button" data-at="145.2, 41.1 mm" data-legend="TRANSP"></div>
+<div class="button hit" id="clock.tap" style="left:317.40px;top:69.25px;width:48.00px;height:26.00px;" data-kind="button" data-at="170.7, 41.1 mm" data-legend="MST CLK"></div>
+<div class="button hit red" id="program.store" style="left:43.40px;top:145.25px;width:48.00px;height:26.00px;" data-kind="button" data-at="33.7, 79.1 mm" data-legend="STORE"></div>
+<div class="button hit" id="program.store_as" style="left:45.46px;top:187.25px;width:48.00px;height:26.00px;" data-kind="button" data-at="34.7, 100.1 mm" data-legend="STORE AS"></div>
+<div class="knob hit" id="program.select" style="left:52.69px;top:229.25px;width:34.60px;height:34.60px;" data-kind="knob" data-at="35.0, 123.3 mm" data-legend="PROGRAM"><i></i></div>
+<div class="lamp hit" id="preset.piano.lamp" style="left:200.20px;top:145.25px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="101.7, 74.2 mm"></div>
+<div class="button hit" id="preset.piano" style="left:179.40px;top:154.65px;width:48.00px;height:26.00px;" data-kind="button" data-at="101.7, 83.8 mm" data-legend="PIANO"></div>
+<div class="lamp hit" id="preset.synth.lamp" style="left:251.20px;top:145.25px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="127.2, 74.2 mm"></div>
+<div class="button hit" id="preset.synth" style="left:230.40px;top:154.65px;width:48.00px;height:26.00px;" data-kind="button" data-at="127.2, 83.8 mm" data-legend="SYNTH"></div>
+<div class="display hit" id="program.display" style="left:119.40px;top:233.25px;width:168.00px;height:87.00px;" data-kind="display" data-at="101.7, 138.4 mm"></div>
+<div class="button hit" id="program.prev" style="left:293.40px;top:233.25px;width:48.00px;height:26.00px;" data-kind="button" data-at="158.7, 123.1 mm"></div>
+<div class="button hit" id="program.next" style="left:293.40px;top:263.25px;width:48.00px;height:26.00px;" data-kind="button" data-at="158.7, 138.1 mm"></div>
+<div class="button hit" id="host.piano" style="left:389.40px;top:69.25px;width:48.00px;height:26.00px;" data-kind="button" data-at="206.7, 41.1 mm" data-legend="PIANO"></div>
+<div class="button hit" id="host.fxa" style="left:440.40px;top:69.25px;width:48.00px;height:26.00px;" data-kind="button" data-at="232.2, 41.1 mm" data-legend="FX A"></div>
+<div class="button hit" id="host.fxb" style="left:389.40px;top:111.25px;width:48.00px;height:26.00px;" data-kind="button" data-at="206.7, 62.1 mm" data-legend="FX B"></div>
+<div class="button hit" id="host.fxc" style="left:440.40px;top:111.25px;width:48.00px;height:26.00px;" data-kind="button" data-at="232.2, 62.1 mm" data-legend="FX C"></div>
+<div class="button hit" id="plugin.panic" style="left:389.40px;top:181.25px;width:48.00px;height:26.00px;" data-kind="button" data-at="206.7, 97.1 mm" data-legend="PANIC"></div>
+<div class="button hit" id="plugin.midi" style="left:440.40px;top:181.25px;width:48.00px;height:26.00px;" data-kind="button" data-at="232.2, 97.1 mm" data-legend="MIDI"></div>
+<div class="knob hit" id="master.level" style="left:393.80px;top:267.65px;width:48.80px;height:48.80px;" data-kind="knob" data-at="209.1, 146.0 mm" data-legend="LEVEL"><i></i></div>
+<div class="button hit" id="plugin.bypass" style="left:467.40px;top:257.25px;width:48.00px;height:26.00px;" data-kind="button" data-at="245.7, 135.1 mm" data-legend="BYPASS"></div>
+<div class="button hit" id="plugin.size" style="left:467.40px;top:299.25px;width:48.00px;height:26.00px;" data-kind="button" data-at="245.7, 156.1 mm" data-legend="SIZE"></div>
+<div class="fader hit" id="piano.a.level" style="left:100.50px;top:464.39px;width:9.00px;height:141.00px;" data-kind="fader" data-at="52.5, 267.4 mm" data-legend="A"><div class="slot"></div><div class="grip" style="top:42%"></div></div>
+<div class="ladder" id="piano.a.level.ladder" style="left:127.60px;top:464.39px;width:17.40px;height:143.40px;" data-kind="ladder" data-at="68.2, 268.0 mm"><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span></div>
+<div class="button hit" id="piano.a.on" style="left:88.40px;top:632.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="56.2, 322.7 mm" data-legend="ON"></div>
+<div class="fader hit" id="piano.b.level" style="left:163.50px;top:464.39px;width:9.00px;height:141.00px;" data-kind="fader" data-at="84.0, 267.4 mm" data-legend="B"><div class="slot"></div><div class="grip" style="top:42%"></div></div>
+<div class="ladder" id="piano.b.level.ladder" style="left:190.60px;top:464.39px;width:17.40px;height:143.40px;" data-kind="ladder" data-at="99.7, 268.0 mm"><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span></div>
+<div class="button hit" id="piano.b.on" style="left:151.40px;top:632.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="87.7, 322.7 mm" data-legend="ON"></div>
+<div class="button hit" id="piano.pedal.sustped" style="left:43.40px;top:708.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="33.7, 360.7 mm"></div>
+<div class="lamp hit" id="piano.pedal.sustped.lamp" style="left:97.40px;top:718.19px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="50.3, 360.7 mm"></div>
+<div class="button hit" id="piano.pedal.pstick" style="left:43.40px;top:737.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="33.7, 375.2 mm"></div>
+<div class="lamp hit" id="piano.pedal.pstick.lamp" style="left:97.40px;top:747.19px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="50.3, 375.2 mm"></div>
+<div class="lamp hit" id="piano.timbre.bright" style="left:43.40px;top:797.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="23.3, 400.5 mm" data-legend="BRIGHT"></div>
+<div class="lamp hit" id="piano.timbre.mid" style="left:43.40px;top:812.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="23.3, 408.0 mm" data-legend="MID"></div>
+<div class="lamp hit" id="piano.timbre.soft" style="left:43.40px;top:827.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="23.3, 415.5 mm" data-legend="SOFT"></div>
+<div class="lamp hit" id="piano.timbre.dyno_1" style="left:103.40px;top:797.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="53.3, 400.5 mm" data-legend="DYNO 1"></div>
+<div class="lamp hit" id="piano.timbre.dyno_2" style="left:103.40px;top:812.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="53.3, 408.0 mm" data-legend="DYNO 2"></div>
+<div class="button hit" id="piano.timbre.select" style="left:163.40px;top:796.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="93.7, 404.7 mm"></div>
+<div class="button hit" id="piano.octave.down" style="left:43.40px;top:872.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="33.7, 442.7 mm"></div>
+<div class="button hit" id="piano.octave.up" style="left:94.40px;top:872.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="59.2, 442.7 mm"></div>
+<div class="lamp hit" id="piano.zone.lo" style="left:167.40px;top:873.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="85.3, 438.5 mm" data-legend="LO"></div>
+<div class="lamp hit" id="piano.zone.mid" style="left:167.40px;top:888.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="85.3, 446.0 mm" data-legend="MID"></div>
+<div class="lamp hit" id="piano.zone.hi" style="left:167.40px;top:903.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="85.3, 453.5 mm" data-legend="HI"></div>
+<div class="button hit" id="piano.zone.select" style="left:212.60px;top:872.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="118.3, 442.7 mm"></div>
+<div class="button hit" id="piano.acoustics.soft_rel" style="left:281.40px;top:464.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="152.7, 238.7 mm"></div>
+<div class="lamp hit" id="piano.acoustics.soft_rel.lamp" style="left:335.40px;top:474.19px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="169.3, 238.7 mm"></div>
+<div class="button hit" id="piano.acoustics.string_res" style="left:281.40px;top:493.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="152.7, 253.2 mm"></div>
+<div class="lamp hit" id="piano.acoustics.string_res.lamp" style="left:335.40px;top:503.19px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="169.3, 253.2 mm"></div>
+<div class="button hit" id="piano.acoustics.ped_noise" style="left:281.40px;top:522.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="152.7, 267.7 mm"></div>
+<div class="lamp hit" id="piano.acoustics.ped_noise.lamp" style="left:335.40px;top:532.19px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="169.3, 267.7 mm"></div>
+<div class="lamp hit" id="piano.unison.1" style="left:441.40px;top:465.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="222.3, 234.5 mm" data-legend="1"></div>
+<div class="lamp hit" id="piano.unison.2" style="left:441.40px;top:480.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="222.3, 242.0 mm" data-legend="2"></div>
+<div class="lamp hit" id="piano.unison.3" style="left:441.40px;top:495.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="222.3, 249.5 mm" data-legend="3"></div>
+<div class="button hit" id="piano.unison.select" style="left:474.60px;top:464.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="249.3, 238.7 mm"></div>
+<div class="lamp hit" id="piano.touch.light" style="left:281.40px;top:627.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="142.3, 315.5 mm" data-legend="LIGHT"></div>
+<div class="lamp hit" id="piano.touch.med" style="left:281.40px;top:642.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="142.3, 323.0 mm" data-legend="MED"></div>
+<div class="lamp hit" id="piano.touch.heavy" style="left:281.40px;top:657.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="142.3, 330.5 mm" data-legend="HEAVY"></div>
+<div class="button hit" id="piano.touch.select" style="left:338.60px;top:626.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="181.3, 319.7 mm"></div>
+<div class="lamp hit" id="piano.dyncomp.1" style="left:405.40px;top:627.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="204.3, 315.5 mm" data-legend="1"></div>
+<div class="lamp hit" id="piano.dyncomp.2" style="left:405.40px;top:642.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="204.3, 323.0 mm" data-legend="2"></div>
+<div class="lamp hit" id="piano.dyncomp.3" style="left:405.40px;top:657.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="204.3, 330.5 mm" data-legend="3"></div>
+<div class="button hit" id="piano.dyncomp.select" style="left:438.60px;top:626.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="231.3, 319.7 mm"></div>
+<div class="rocker hit" id="piano.select" style="left:396.20px;top:740.39px;width:22.80px;height:45.20px;" data-kind="rocker" data-at="203.8, 381.5 mm"><i></i><b></b></div>
+<div class="lamp hit" id="piano.select.electric" style="left:398.25px;top:742.92px;width:9.85px;height:9.85px;" data-kind="lamp" data-at="201.6, 373.9 mm" data-legend="ELECTRIC"></div>
+<div class="lamp hit" id="piano.select.digital" style="left:407.10px;top:742.92px;width:9.85px;height:9.85px;" data-kind="lamp" data-at="206.0, 373.9 mm" data-legend="DIGITAL"></div>
+<div class="lamp hit" id="piano.select.upright" style="left:398.25px;top:758.07px;width:9.85px;height:9.85px;" data-kind="lamp" data-at="201.6, 381.5 mm" data-legend="UPRIGHT"></div>
+<div class="lamp hit" id="piano.select.clav" style="left:407.10px;top:758.07px;width:9.85px;height:9.85px;" data-kind="lamp" data-at="206.0, 381.5 mm" data-legend="CLAV"></div>
+<div class="lamp hit" id="piano.select.grand" style="left:398.25px;top:773.21px;width:9.85px;height:9.85px;" data-kind="lamp" data-at="201.6, 389.1 mm" data-legend="GRAND"></div>
+<div class="lamp hit" id="piano.select.misc" style="left:407.10px;top:773.21px;width:9.85px;height:9.85px;" data-kind="lamp" data-at="206.0, 389.1 mm" data-legend="MISC"></div>
+<div class="knob hit" id="piano.model" style="left:384.41px;top:806.39px;width:34.60px;height:34.60px;" data-kind="knob" data-at="200.9, 411.8 mm" data-legend="MODEL"><i></i></div>
+<div class="button hit" id="piano.list" style="left:378.90px;top:872.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="201.4, 442.7 mm" data-legend="LIST"></div>
+<div class="fader hit" id="synth.a.level" style="left:613.50px;top:464.39px;width:9.00px;height:141.00px;" data-kind="fader" data-at="309.0, 267.4 mm" data-legend="A"><div class="slot"></div><div class="grip" style="top:42%"></div></div>
+<div class="ladder" id="synth.a.level.ladder" style="left:640.60px;top:464.39px;width:17.40px;height:143.40px;" data-kind="ladder" data-at="324.7, 268.0 mm"><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span></div>
+<div class="button hit" id="synth.a.on" style="left:601.40px;top:632.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="312.7, 322.7 mm" data-legend="ON"></div>
+<div class="fader hit" id="synth.b.level" style="left:676.50px;top:464.39px;width:9.00px;height:141.00px;" data-kind="fader" data-at="340.5, 267.4 mm" data-legend="B"><div class="slot"></div><div class="grip" style="top:42%"></div></div>
+<div class="ladder" id="synth.b.level.ladder" style="left:703.60px;top:464.39px;width:17.40px;height:143.40px;" data-kind="ladder" data-at="356.2, 268.0 mm"><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span></div>
+<div class="button hit" id="synth.b.on" style="left:664.40px;top:632.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="344.2, 322.7 mm" data-legend="ON"></div>
+<div class="fader hit" id="synth.c.level" style="left:739.50px;top:464.39px;width:9.00px;height:141.00px;" data-kind="fader" data-at="372.0, 267.4 mm" data-legend="C"><div class="slot"></div><div class="grip" style="top:42%"></div></div>
+<div class="ladder" id="synth.c.level.ladder" style="left:766.60px;top:464.39px;width:17.40px;height:143.40px;" data-kind="ladder" data-at="387.7, 268.0 mm"><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span></div>
+<div class="button hit" id="synth.c.on" style="left:727.40px;top:632.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="375.7, 322.7 mm" data-legend="ON"></div>
+<div class="button hit" id="synth.pedal.sustped" style="left:601.40px;top:708.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="312.7, 360.7 mm"></div>
+<div class="lamp hit" id="synth.pedal.sustped.lamp" style="left:655.40px;top:718.19px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="329.3, 360.7 mm"></div>
+<div class="button hit" id="synth.pedal.pstick" style="left:601.40px;top:737.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="312.7, 375.2 mm"></div>
+<div class="lamp hit" id="synth.pedal.pstick.lamp" style="left:655.40px;top:747.19px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="329.3, 375.2 mm"></div>
+<div class="button hit" id="synth.octave.down" style="left:601.40px;top:796.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="312.7, 404.7 mm"></div>
+<div class="button hit" id="synth.octave.up" style="left:652.40px;top:796.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="338.2, 404.7 mm"></div>
+<div class="display hit" id="synth.envelope" style="left:802.00px;top:446.14px;width:168.00px;height:87.00px;" data-kind="display" data-at="443.0, 244.8 mm"></div>
+<div class="knob hit" id="synth.attack" style="left:805.08px;top:545.14px;width:34.60px;height:34.60px;" data-kind="knob" data-at="411.2, 281.2 mm" data-legend="ATTACK"><i></i></div>
+<div class="knob hit" id="synth.decay" style="left:862.45px;top:545.14px;width:34.60px;height:34.60px;" data-kind="knob" data-at="439.9, 281.2 mm" data-legend="DECAY"><i></i></div>
+<div class="knob hit" id="synth.release" style="left:922.48px;top:545.14px;width:34.60px;height:34.60px;" data-kind="knob" data-at="469.9, 281.2 mm" data-legend="RELEASE"><i></i></div>
+<div class="lamp hit" id="synth.mode.samples" style="left:981.40px;top:465.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="492.3, 234.5 mm" data-legend="SAMPLES"></div>
+<div class="lamp hit" id="synth.mode.analog" style="left:981.40px;top:480.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="492.3, 242.0 mm" data-legend="ANALOG"></div>
+<div class="button hit" id="synth.mode.select" style="left:1050.60px;top:464.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="537.3, 238.7 mm"></div>
+<div class="rocker hit" id="synth.select" style="left:1192.51px;top:464.39px;width:22.80px;height:45.20px;" data-kind="rocker" data-at="602.0, 243.5 mm"><i></i><b></b></div>
+<div class="lamp hit" id="synth.select.pads" style="left:1194.56px;top:466.92px;width:9.85px;height:9.85px;" data-kind="lamp" data-at="599.7, 235.9 mm" data-legend="PADS"></div>
+<div class="lamp hit" id="synth.select.voices" style="left:1203.41px;top:466.92px;width:9.85px;height:9.85px;" data-kind="lamp" data-at="604.2, 235.9 mm" data-legend="VOICES"></div>
+<div class="lamp hit" id="synth.select.brass" style="left:1194.56px;top:482.07px;width:9.85px;height:9.85px;" data-kind="lamp" data-at="599.7, 243.5 mm" data-legend="BRASS"></div>
+<div class="lamp hit" id="synth.select.perc" style="left:1203.41px;top:482.07px;width:9.85px;height:9.85px;" data-kind="lamp" data-at="604.2, 243.5 mm" data-legend="PERC"></div>
+<div class="lamp hit" id="synth.select.strings" style="left:1194.56px;top:497.21px;width:9.85px;height:9.85px;" data-kind="lamp" data-at="599.7, 251.1 mm" data-legend="STRINGS"></div>
+<div class="lamp hit" id="synth.select.misc" style="left:1203.41px;top:497.21px;width:9.85px;height:9.85px;" data-kind="lamp" data-at="604.2, 251.1 mm" data-legend="MISC"></div>
+<div class="knob hit" id="synth.model" style="left:1118.41px;top:524.39px;width:34.60px;height:34.60px;" data-kind="knob" data-at="567.9, 270.8 mm" data-legend="MODEL"><i></i></div>
+<div class="button hit" id="synth.list" style="left:1237.40px;top:524.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="630.7, 268.7 mm" data-legend="LIST"></div>
+<div class="lamp hit" id="synth.waveform.lamp" style="left:863.54px;top:619.89px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="433.4, 311.5 mm"></div>
+<div class="button hit" id="synth.waveform" style="left:842.74px;top:629.29px;width:48.00px;height:26.00px;" data-kind="button" data-at="433.4, 321.1 mm" data-legend="WAVEFORM"></div>
+<div class="knob hit" id="synth.osc.ctrl" style="left:926.16px;top:619.79px;width:34.60px;height:34.60px;" data-kind="knob" data-at="471.7, 318.5 mm" data-legend="OSC CTRL"><i></i></div>
+<div class="lamp hit" id="synth.osc.env.lamp" style="left:1013.98px;top:619.89px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="508.6, 311.5 mm"></div>
+<div class="button hit" id="synth.osc.env" style="left:993.18px;top:629.29px;width:48.00px;height:26.00px;" data-kind="button" data-at="508.6, 321.1 mm" data-legend="ENVELOPE"></div>
+<div class="knob hit" id="synth.osc.env.amt" style="left:1070.01px;top:619.79px;width:34.60px;height:34.60px;" data-kind="knob" data-at="543.7, 318.5 mm" data-legend="ENV AMT"><i></i></div>
+<div class="lamp hit" id="synth.osc.env.pitch.lamp" style="left:1151.26px;top:619.89px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="577.2, 311.5 mm"></div>
+<div class="button hit" id="synth.osc.env.pitch" style="left:1130.46px;top:629.29px;width:48.00px;height:26.00px;" data-kind="button" data-at="577.2, 321.1 mm" data-legend="TO PITCH"></div>
+<div class="lamp hit" id="synth.osc.env.vel.lamp" style="left:1221.70px;top:619.89px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="612.5, 311.5 mm"></div>
+<div class="button hit" id="synth.osc.env.vel" style="left:1200.90px;top:629.29px;width:48.00px;height:26.00px;" data-kind="button" data-at="612.5, 321.1 mm" data-legend="VELOCITY"></div>
+<div class="lamp hit" id="synth.filter.type.lp_12" style="left:809.40px;top:712.31px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="406.3, 357.8 mm" data-legend="LP 12"></div>
+<div class="lamp hit" id="synth.filter.type.lp_24" style="left:809.40px;top:727.31px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="406.3, 365.3 mm" data-legend="LP 24"></div>
+<div class="lamp hit" id="synth.filter.type.lp_m" style="left:809.40px;top:742.31px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="406.3, 372.8 mm" data-legend="LP M"></div>
+<div class="lamp hit" id="synth.filter.type.lp+hp" style="left:869.40px;top:712.31px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="436.3, 357.8 mm" data-legend="LP+HP"></div>
+<div class="lamp hit" id="synth.filter.type.bp" style="left:869.40px;top:727.31px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="436.3, 365.3 mm" data-legend="BP"></div>
+<div class="lamp hit" id="synth.filter.type.hp" style="left:869.40px;top:742.31px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="436.3, 372.8 mm" data-legend="HP"></div>
+<div class="button hit" id="synth.filter.type.select" style="left:935.40px;top:718.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="479.7, 365.7 mm"></div>
+<div class="knob hit" id="synth.filter.freq" style="left:1005.80px;top:707.79px;width:34.60px;height:34.60px;" data-kind="knob" data-at="511.6, 362.5 mm" data-legend="FREQ"><i></i></div>
+<div class="knob hit" id="synth.filter.res" style="left:1068.80px;top:707.79px;width:34.60px;height:34.60px;" data-kind="knob" data-at="543.1, 362.5 mm" data-legend="RES"><i></i></div>
+<div class="knob hit" id="synth.filter.env" style="left:1133.01px;top:707.79px;width:34.60px;height:34.60px;" data-kind="knob" data-at="575.2, 362.5 mm" data-legend="ENV AMT"><i></i></div>
+<div class="lamp hit" id="synth.unison.1" style="left:1197.40px;top:704.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="600.3, 354.0 mm" data-legend="1"></div>
+<div class="lamp hit" id="synth.unison.2" style="left:1197.40px;top:719.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="600.3, 361.5 mm" data-legend="2"></div>
+<div class="lamp hit" id="synth.unison.3" style="left:1197.40px;top:734.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="600.3, 369.0 mm" data-legend="3"></div>
+<div class="button hit" id="synth.unison.select" style="left:1230.60px;top:703.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="627.3, 358.2 mm"></div>
+<div class="knob hit" id="synth.fenv.attack" style="left:852.98px;top:791.39px;width:34.60px;height:34.60px;" data-kind="knob" data-at="435.1, 404.3 mm" data-legend="ATTACK"><i></i></div>
+<div class="knob hit" id="synth.fenv.decay" style="left:910.35px;top:791.39px;width:34.60px;height:34.60px;" data-kind="knob" data-at="463.8, 404.3 mm" data-legend="DECAY"><i></i></div>
+<div class="knob hit" id="synth.fenv.release" style="left:970.38px;top:791.39px;width:34.60px;height:34.60px;" data-kind="knob" data-at="493.8, 404.3 mm" data-legend="RELEASE"><i></i></div>
+<div class="lamp hit" id="synth.filter.kbd.off" style="left:1033.90px;top:792.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="518.6, 398.0 mm" data-legend="OFF"></div>
+<div class="lamp hit" id="synth.filter.kbd.1_3" style="left:1033.90px;top:807.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="518.6, 405.5 mm" data-legend="1/3"></div>
+<div class="lamp hit" id="synth.filter.kbd.2_3" style="left:1033.90px;top:822.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="518.6, 413.0 mm" data-legend="2/3"></div>
+<div class="lamp hit" id="synth.filter.kbd.1" style="left:1033.90px;top:837.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="518.6, 420.5 mm" data-legend="1"></div>
+<div class="button hit" id="synth.filter.kbd.select" style="left:1079.10px;top:791.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="551.6, 402.2 mm"></div>
+<div class="lamp hit" id="synth.filter.vel.off" style="left:1145.90px;top:792.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="574.6, 398.0 mm" data-legend="OFF"></div>
+<div class="lamp hit" id="synth.filter.vel.on" style="left:1145.90px;top:807.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="574.6, 405.5 mm" data-legend="ON"></div>
+<div class="button hit" id="synth.filter.vel.select" style="left:1191.10px;top:791.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="607.6, 402.2 mm"></div>
+<div class="lamp hit" id="synth.voice.mono" style="left:831.90px;top:895.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="417.6, 449.5 mm" data-legend="MONO"></div>
+<div class="lamp hit" id="synth.voice.legato" style="left:831.90px;top:910.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="417.6, 457.0 mm" data-legend="LEGATO"></div>
+<div class="button hit" id="synth.voice.select" style="left:906.90px;top:894.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="465.4, 453.7 mm"></div>
+<div class="knob hit" id="synth.glide" style="left:977.30px;top:883.79px;width:34.60px;height:34.60px;" data-kind="knob" data-at="497.3, 450.5 mm" data-legend="GLIDE"><i></i></div>
+<div class="lamp hit" id="synth.vibrato.dly_1" style="left:1039.90px;top:880.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="521.6, 442.0 mm" data-legend="DLY 1"></div>
+<div class="lamp hit" id="synth.vibrato.dly_2" style="left:1039.90px;top:895.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="521.6, 449.5 mm" data-legend="DLY 2"></div>
+<div class="lamp hit" id="synth.vibrato.wheel" style="left:1039.90px;top:910.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="521.6, 457.0 mm" data-legend="WHEEL"></div>
+<div class="button hit" id="synth.vibrato.select" style="left:1097.10px;top:879.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="560.6, 446.2 mm"></div>
+<div class="lamp hit" id="synth.zone.lo" style="left:1163.90px;top:880.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="583.6, 442.0 mm" data-legend="LO"></div>
+<div class="lamp hit" id="synth.zone.mid" style="left:1163.90px;top:895.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="583.6, 449.5 mm" data-legend="MID"></div>
+<div class="lamp hit" id="synth.zone.hi" style="left:1163.90px;top:910.81px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="583.6, 457.0 mm" data-legend="HI"></div>
+<div class="button hit" id="synth.zone.select" style="left:1209.10px;top:879.39px;width:48.00px;height:26.00px;" data-kind="button" data-at="616.6, 446.2 mm"></div>
+<div class="knob hit" id="mod1.rate" style="left:656.45px;top:81.72px;width:34.60px;height:34.60px;" data-kind="knob" data-at="336.9, 49.5 mm" data-legend="RATE"><i></i></div>
+<div class="knob hit" id="mod1.amount" style="left:732.57px;top:81.72px;width:34.60px;height:34.60px;" data-kind="knob" data-at="374.9, 49.5 mm" data-legend="AMOUNT"><i></i></div>
+<div class="knob hit" id="mod2.rate" style="left:656.45px;top:171.10px;width:34.60px;height:34.60px;" data-kind="knob" data-at="336.9, 94.2 mm" data-legend="RATE"><i></i></div>
+<div class="knob hit" id="mod2.amount" style="left:732.57px;top:171.10px;width:34.60px;height:34.60px;" data-kind="knob" data-at="374.9, 94.2 mm" data-legend="AMOUNT"><i></i></div>
+<div class="knob hit" id="amp.drive" style="left:656.45px;top:255.88px;width:34.60px;height:34.60px;" data-kind="knob" data-at="336.9, 136.6 mm" data-legend="DRIVE"><i></i></div>
+<div class="knob hit" id="amp.freq" style="left:732.57px;top:255.88px;width:34.60px;height:34.60px;" data-kind="knob" data-at="374.9, 136.6 mm" data-legend="FREQ"><i></i></div>
+<div class="knob hit" id="amp.bass" style="left:656.45px;top:331.42px;width:34.60px;height:34.60px;" data-kind="knob" data-at="336.9, 174.4 mm" data-legend="BASS"><i></i></div>
+<div class="knob hit" id="amp.mid" style="left:732.57px;top:331.42px;width:34.60px;height:34.60px;" data-kind="knob" data-at="374.9, 174.4 mm" data-legend="GAIN"><i></i></div>
+<div class="knob hit" id="amp.treble" style="left:808.69px;top:331.42px;width:34.60px;height:34.60px;" data-kind="knob" data-at="413.0, 174.4 mm" data-legend="TREBLE"><i></i></div>
+<div class="knob hit" id="delay.tempo" style="left:917.10px;top:89.22px;width:34.60px;height:34.60px;" data-kind="knob" data-at="467.2, 53.3 mm" data-legend="TEMPO"><i></i></div>
+<div class="knob hit" id="delay.feedback" style="left:1057.23px;top:69.03px;width:34.60px;height:34.60px;" data-kind="knob" data-at="537.3, 43.2 mm" data-legend="FEEDBACK"><i></i></div>
+<div class="knob hit" id="delay.mix" style="left:985.14px;top:185.52px;width:34.60px;height:34.60px;" data-kind="knob" data-at="501.2, 101.4 mm" data-legend="DRY WET"><i></i></div>
+<div class="knob hit" id="comp.amount" style="left:915.66px;top:272.60px;width:34.60px;height:34.60px;" data-kind="knob" data-at="466.5, 144.9 mm" data-legend="AMOUNT"><i></i></div>
+<div class="knob hit" id="reverb.mix" style="left:988.61px;top:334.88px;width:34.60px;height:34.60px;" data-kind="knob" data-at="503.0, 176.1 mm" data-legend="DRY WET"><i></i></div>
+<div class="lamp hit" id="mod1.type.apan" style="left:809.55px;top:97.87px;width:6.34px;height:6.34px;" data-kind="lamp" data-at="406.4, 50.5 mm" data-legend="A-PAN"></div>
+<div class="lamp hit" id="mod1.type.trem" style="left:809.55px;top:84.03px;width:6.34px;height:6.34px;" data-kind="lamp" data-at="406.4, 43.6 mm" data-legend="TREM"></div>
+<div class="lamp hit" id="mod1.type.rm" style="left:809.55px;top:69.61px;width:6.92px;height:6.92px;" data-kind="lamp" data-at="406.5, 36.5 mm" data-legend="RM"></div>
+<div class="lamp hit" id="mod1.type.awah" style="left:817.05px;top:69.61px;width:6.92px;height:6.92px;" data-kind="lamp" data-at="410.3, 36.5 mm" data-legend="A-WAH"></div>
+<div class="lamp hit" id="mod1.type.wah" style="left:817.62px;top:84.03px;width:6.34px;height:6.34px;" data-kind="lamp" data-at="410.4, 43.6 mm" data-legend="WAH"></div>
+<div class="lamp hit" id="mod1.type.pump" style="left:817.62px;top:97.87px;width:6.34px;height:6.34px;" data-kind="lamp" data-at="410.4, 50.5 mm" data-legend="PUMP"></div>
+<div class="button hit art" id="mod1.type.select" style="left:796.00px;top:112.28px;width:41.52px;height:20.18px;" data-kind="button" data-at="408.4, 61.2 mm" data-legend="TYPE"></div>
+<div class="lamp hit" id="mod2.type.phas" style="left:809.55px;top:184.94px;width:6.34px;height:6.34px;" data-kind="lamp" data-at="406.4, 94.1 mm" data-legend="PHAS"></div>
+<div class="lamp hit" id="mod2.type.flang" style="left:809.55px;top:171.11px;width:6.34px;height:6.34px;" data-kind="lamp" data-at="406.4, 87.1 mm" data-legend="FLANG"></div>
+<div class="lamp hit" id="mod2.type.chor" style="left:809.55px;top:156.69px;width:6.92px;height:6.92px;" data-kind="lamp" data-at="406.5, 80.1 mm" data-legend="CHOR"></div>
+<div class="lamp hit" id="mod2.type.vibe" style="left:817.05px;top:156.69px;width:6.92px;height:6.92px;" data-kind="lamp" data-at="410.3, 80.1 mm" data-legend="VIBE"></div>
+<div class="lamp hit" id="mod2.type.ens" style="left:817.62px;top:171.11px;width:6.34px;height:6.34px;" data-kind="lamp" data-at="410.4, 87.1 mm" data-legend="ENS"></div>
+<div class="lamp hit" id="mod2.type.spin" style="left:817.62px;top:184.94px;width:6.34px;height:6.34px;" data-kind="lamp" data-at="410.4, 94.1 mm" data-legend="SPIN"></div>
+<div class="button hit art" id="mod2.type.select" style="left:796.00px;top:199.36px;width:41.52px;height:20.18px;" data-kind="button" data-at="408.4, 104.7 mm" data-legend="TYPE"></div>
+<div class="lamp hit" id="amp.type.small" style="left:821.08px;top:244.34px;width:6.34px;height:6.34px;" data-kind="lamp" data-at="412.1, 123.8 mm" data-legend="SMALL"></div>
+<div class="lamp hit" id="amp.type.jc" style="left:821.37px;top:258.18px;width:6.34px;height:6.34px;" data-kind="lamp" data-at="412.3, 130.7 mm" data-legend="JC"></div>
+<div class="lamp hit" id="amp.type.twin" style="left:821.37px;top:272.02px;width:6.34px;height:6.34px;" data-kind="lamp" data-at="412.3, 137.6 mm" data-legend="TWIN"></div>
+<div class="lamp hit" id="amp.type.lp" style="left:829.45px;top:258.18px;width:6.34px;height:6.34px;" data-kind="lamp" data-at="416.3, 130.7 mm" data-legend="LP FILTER"></div>
+<div class="lamp hit" id="amp.type.hp" style="left:828.87px;top:272.02px;width:6.92px;height:6.92px;" data-kind="lamp" data-at="416.2, 137.7 mm" data-legend="HP FILTER"></div>
+<div class="button hit art" id="amp.type.select" style="left:807.53px;top:287.01px;width:41.52px;height:19.61px;" data-kind="button" data-at="414.1, 148.4 mm" data-legend="TYPE"></div>
+<div class="lamp hit" id="reverb.type.spring" style="left:1059.82px;top:282.98px;width:6.34px;height:6.34px;" data-kind="lamp" data-at="531.5, 143.1 mm" data-legend="SPRING"></div>
+<div class="lamp hit" id="reverb.type.booth" style="left:1059.82px;top:269.14px;width:6.34px;height:6.34px;" data-kind="lamp" data-at="531.5, 136.2 mm" data-legend="BOOTH"></div>
+<div class="lamp hit" id="reverb.type.room" style="left:1059.82px;top:255.30px;width:6.34px;height:6.34px;" data-kind="lamp" data-at="531.5, 129.2 mm" data-legend="ROOM"></div>
+<div class="lamp hit" id="reverb.type.stage" style="left:1067.90px;top:255.30px;width:6.34px;height:6.34px;" data-kind="lamp" data-at="535.5, 129.2 mm" data-legend="STAGE"></div>
+<div class="lamp hit" id="reverb.type.hall" style="left:1068.18px;top:269.14px;width:6.34px;height:6.34px;" data-kind="lamp" data-at="535.7, 136.2 mm" data-legend="HALL"></div>
+<div class="lamp hit" id="reverb.type.cath" style="left:1068.18px;top:282.98px;width:6.34px;height:6.34px;" data-kind="lamp" data-at="535.7, 143.1 mm" data-legend="CATH"></div>
+<div class="button hit art" id="reverb.type.select" style="left:1046.27px;top:297.97px;width:41.52px;height:19.61px;" data-kind="button" data-at="533.5, 153.9 mm" data-legend="TYPE"></div>
+<div class="lamp hit" id="amp.rotary.lamp" style="left:829.16px;top:244.34px;width:6.34px;height:6.34px;" data-kind="lamp" data-at="416.2, 123.8 mm" data-legend="TO ROTARY"></div>
+<div class="lamp hit" id="delay.effects.chor" style="left:999.53px;top:81.98px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="501.4, 42.6 mm" data-legend="CHOR"></div>
+<div class="lamp hit" id="delay.effects.vibe" style="left:999.53px;top:95.53px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="501.4, 49.4 mm" data-legend="VIBE"></div>
+<div class="lamp hit" id="delay.effects.ens" style="left:999.53px;top:109.08px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="501.4, 56.1 mm" data-legend="ENS"></div>
+<div class="button hit art" id="delay.effects.select" style="left:981.68px;top:123.82px;width:41.52px;height:19.61px;" data-kind="button" data-at="501.2, 66.8 mm" data-legend="EFFECTS"></div>
+<div class="lamp hit" id="delay.filter.hp" style="left:1065.85px;top:133.59px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="534.5, 68.4 mm" data-legend="HP"></div>
+<div class="lamp hit" id="delay.filter.lp" style="left:1065.85px;top:147.15px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="534.5, 75.2 mm" data-legend="LP"></div>
+<div class="button hit art" id="delay.filter.select" style="left:1048.58px;top:161.30px;width:41.52px;height:20.18px;" data-kind="button" data-at="534.7, 85.7 mm" data-legend="FILTER"></div>
+<div class="lamp hit" id="reverb.color.bright" style="left:981.08px;top:255.56px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="492.1, 129.4 mm" data-legend="BRIGHT"></div>
+<div class="lamp hit" id="reverb.color.dark" style="left:981.08px;top:269.11px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="492.1, 136.2 mm" data-legend="DARK"></div>
+<div class="button hit art" id="reverb.color.select" style="left:981.68px;top:283.56px;width:40.94px;height:20.18px;" data-kind="button" data-at="501.1, 146.8 mm" data-legend="COLOR"></div>
+<div class="lamp hit" id="mod1.variation.lamp" style="left:783.86px;top:123.21px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="393.5, 63.2 mm"></div>
+<div class="button hit art" id="mod1.variation" style="left:792.54px;top:138.23px;width:35.18px;height:5.19px;" data-kind="button" data-at="405.1, 70.4 mm" data-legend="VARIATION"></div>
+<div class="lamp hit" id="mod1.on.lamp" style="left:878.72px;top:83.13px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="441.0, 43.2 mm"></div>
+<div class="button hit art" id="mod1.on" style="left:865.20px;top:95.56px;width:19.61px;height:41.52px;" data-kind="button" data-at="437.5, 58.2 mm" data-legend="ON"></div>
+<div class="lamp hit" id="mod2.variation.lamp" style="left:783.86px;top:210.29px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="393.5, 106.7 mm"></div>
+<div class="button hit art" id="mod2.variation" style="left:796.00px;top:223.58px;width:35.18px;height:5.19px;" data-kind="button" data-at="406.8, 113.1 mm" data-legend="VARIATION"></div>
+<div class="lamp hit" id="mod2.on.lamp" style="left:878.72px;top:171.08px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="441.0, 87.1 mm"></div>
+<div class="button hit art" id="mod2.on" style="left:865.77px;top:183.79px;width:19.03px;height:40.94px;" data-kind="button" data-at="437.6, 102.1 mm" data-legend="ON"></div>
+<div class="lamp hit" id="amp.variation.lamp" style="left:795.39px;top:297.66px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="399.3, 150.4 mm"></div>
+<div class="button hit art" id="amp.variation" style="left:807.53px;top:311.23px;width:35.18px;height:5.19px;" data-kind="button" data-at="412.6, 156.9 mm" data-legend="VARIATION"></div>
+<div class="lamp hit" id="amp.on.lamp" style="left:878.72px;top:311.78px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="441.0, 157.5 mm"></div>
+<div class="button hit art" id="amp.on" style="left:865.20px;top:323.92px;width:19.61px;height:41.52px;" data-kind="button" data-at="437.5, 172.3 mm" data-legend="ON"></div>
+<div class="lamp hit" id="delay.variation.lamp" style="left:979.06px;top:151.47px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="491.1, 77.3 mm"></div>
+<div class="button hit art" id="delay.variation" style="left:989.18px;top:152.07px;width:35.18px;height:5.19px;" data-kind="button" data-at="503.4, 77.3 mm" data-legend="VARIATION"></div>
+<div class="lamp hit" id="delay.pingpong.lamp" style="left:1095.84px;top:172.23px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="549.5, 87.7 mm"></div>
+<div class="button hit art" id="delay.pingpong" style="left:1048.00px;top:185.52px;width:36.33px;height:5.19px;" data-kind="button" data-at="533.1, 94.1 mm" data-legend="PING PONG"></div>
+<div class="lamp hit" id="delay.analog.lamp" style="left:913.61px;top:213.75px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="458.4, 108.5 mm"></div>
+<div class="button hit art" id="delay.analog" style="left:924.02px;top:214.35px;width:26.53px;height:5.19px;" data-kind="button" data-at="468.6, 108.5 mm" data-legend="ANALOG"></div>
+<div class="lamp hit" id="delay.on.lamp" style="left:1044.22px;top:212.31px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="523.7, 107.8 mm"></div>
+<div class="button hit art" id="delay.on" style="left:1056.65px;top:203.97px;width:40.94px;height:17.88px;" data-kind="button" data-at="538.6, 106.5 mm" data-legend="ON"></div>
+<div class="lamp hit" id="comp.fast.lamp" style="left:912.17px;top:321.59px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="457.7, 162.4 mm"></div>
+<div class="button hit art" id="comp.fast" style="left:922.87px;top:322.19px;width:15.57px;height:5.19px;" data-kind="button" data-at="465.3, 162.4 mm" data-legend="FAST"></div>
+<div class="lamp hit" id="comp.on.lamp" style="left:901.79px;top:354.75px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="452.5, 179.0 mm"></div>
+<div class="button hit art" id="comp.on" style="left:914.22px;top:346.41px;width:40.94px;height:20.18px;" data-kind="button" data-at="467.3, 178.3 mm" data-legend="ON"></div>
+<div class="lamp hit" id="reverb.variation.lamp" style="left:1093.82px;top:308.61px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="548.5, 155.9 mm"></div>
+<div class="button hit art" id="reverb.variation" style="left:1040.51px;top:321.62px;width:46.71px;height:6.92px;" data-kind="button" data-at="531.9, 162.5 mm" data-legend="VAR CHORALE"></div>
+<div class="lamp hit" id="reverb.on.lamp" style="left:1044.22px;top:354.75px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="523.7, 179.0 mm"></div>
+<div class="button hit art" id="reverb.on" style="left:1056.65px;top:346.41px;width:40.94px;height:20.18px;" data-kind="button" data-at="538.6, 178.3 mm" data-legend="ON"></div>
+<div class="lamp hit" id="delay.tap.lamp" style="left:913.61px;top:171.65px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="458.4, 87.4 mm"></div>
+<div class="lamp hit" id="delay.mstclk.lamp" style="left:913.61px;top:142.53px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="458.4, 72.9 mm"></div>
+<div class="lamp hit" id="delay.global.lamp" style="left:1056.33px;top:231.92px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="529.8, 117.6 mm"></div>
+<div class="lamp hit" id="comp.active.lamp" style="left:905.25px;top:255.27px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="454.2, 129.2 mm"></div>
+<div class="lamp hit" id="comp.global.lamp" style="left:913.90px;top:374.35px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="458.5, 188.8 mm"></div>
+<div class="lamp hit" id="reverb.global.lamp" style="left:1056.33px;top:374.35px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="529.8, 188.8 mm"></div>
+<div class="lamp hit" id="fx.focus.piano" style="left:595.29px;top:167.04px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="299.2, 85.1 mm" data-legend="PIANO"></div>
+<div class="button hit art" id="fx.focus.piano.pick" style="left:587.25px;top:188.98px;width:42.67px;height:21.34px;" data-kind="button" data-at="304.3, 99.8 mm" data-legend="PIANO"></div>
+<div class="lamp hit" id="fx.focus.synth" style="left:587.22px;top:247.20px;width:6.40px;height:6.40px;" data-kind="lamp" data-at="295.2, 125.2 mm" data-legend="SYNTH"></div>
+<div class="button hit art" id="fx.focus.synth.pick" style="left:587.25px;top:269.14px;width:41.52px;height:19.61px;" data-kind="button" data-at="304.0, 139.5 mm" data-legend="SYNTH"></div>
+<div class="silk light" style="left:44.25px;top:21.73px;font-size:20.98px;line-height:1;font-weight:700;letter-spacing:1.10px;">PROGRAM</div>
+<div class="silk dark" style="left:43.40px;top:51.31px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">MORPH ASSIGN</div>
+<div class="silk dark" style="left:49.06px;top:95.44px;font-size:12.59px;line-height:1;font-weight:400;">WHEEL</div>
+<div class="silk dark" style="left:108.96px;top:95.44px;font-size:12.59px;line-height:1;font-weight:400;">A.T.</div>
+<div class="silk dark" style="left:145.40px;top:95.56px;font-size:12.59px;line-height:1;font-weight:400;">CTRLPED</div>
+<div class="silk dark" style="left:215.40px;top:51.31px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">GLOBAL</div>
+<div class="silk dark" style="left:225.06px;top:95.56px;font-size:12.59px;line-height:1;font-weight:400;">SPLIT</div>
+<div class="silk dark" style="left:269.49px;top:95.56px;font-size:12.59px;line-height:1;font-weight:400;">TRANSP</div>
+<div class="silk dark" style="left:319.06px;top:95.56px;font-size:12.59px;line-height:1;font-weight:400;">MST CLK</div>
+<div class="silk dark" style="left:43.40px;top:127.31px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">STORE</div>
+<div class="silk dark" style="left:49.65px;top:171.56px;font-size:12.59px;line-height:1;font-weight:400;">STORE</div>
+<div class="silk dark" style="left:43.40px;top:213.56px;font-size:12.59px;line-height:1;font-weight:400;">STORE AS</div>
+<div class="silk dark" style="left:43.40px;top:264.16px;font-size:12.59px;line-height:1;font-weight:400;">PROGRAM</div>
+<div class="silk dark" style="left:179.40px;top:127.31px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">PRESET LIBRARY</div>
+<div class="silk dark" style="left:187.37px;top:180.96px;font-size:12.59px;line-height:1;font-weight:400;">PIANO</div>
+<div class="silk dark" style="left:236.93px;top:180.96px;font-size:12.59px;line-height:1;font-weight:400;">SYNTH</div>
+<div class="silk dark" style="left:119.40px;top:215.31px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">BROWSER</div>
+<div class="silk dark" style="left:302.40px;top:290.56px;font-size:12.59px;line-height:1;font-weight:400;">PAGE</div>
+<div class="silk dark" style="left:389.40px;top:51.31px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">HOSTED</div>
+<div class="silk dark" style="left:397.37px;top:95.56px;font-size:12.59px;line-height:1;font-weight:400;">PIANO</div>
+<div class="silk dark" style="left:452.90px;top:95.44px;font-size:12.59px;line-height:1;font-weight:400;">FX A</div>
+<div class="silk dark" style="left:401.93px;top:137.44px;font-size:12.59px;line-height:1;font-weight:400;">FX B</div>
+<div class="silk dark" style="left:452.65px;top:137.56px;font-size:12.59px;line-height:1;font-weight:400;">FX C</div>
+<div class="silk dark" style="left:389.40px;top:163.19px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">UTILITY</div>
+<div class="silk dark" style="left:397.65px;top:207.56px;font-size:12.59px;line-height:1;font-weight:400;">PANIC</div>
+<div class="silk dark" style="left:453.52px;top:207.44px;font-size:12.59px;line-height:1;font-weight:400;">MIDI</div>
+<div class="silk dark" style="left:389.40px;top:239.31px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">MASTER</div>
+<div class="silk dark" style="left:402.14px;top:321.04px;font-size:12.59px;line-height:1;font-weight:400;">LEVEL</div>
+<div class="silk dark" style="left:470.77px;top:283.56px;font-size:12.59px;line-height:1;font-weight:400;">BYPASS</div>
+<div class="silk dark" style="left:479.93px;top:325.56px;font-size:12.59px;line-height:1;font-weight:400;">SIZE</div>
+<div class="silk light" style="left:44.25px;top:416.87px;font-size:20.98px;line-height:1;font-weight:700;letter-spacing:1.10px;">PIANO</div>
+<div class="silk dark" style="left:88.40px;top:446.33px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">LAYER</div>
+<div class="silk dark" style="left:101.56px;top:607.98px;font-size:12.59px;line-height:1;font-weight:400;">A</div>
+<div class="silk dark" style="left:104.68px;top:658.70px;font-size:12.59px;line-height:1;font-weight:400;">ON</div>
+<div class="silk dark" style="left:164.56px;top:607.98px;font-size:12.59px;line-height:1;font-weight:400;">B</div>
+<div class="silk dark" style="left:167.68px;top:658.70px;font-size:12.59px;line-height:1;font-weight:400;">ON</div>
+<div class="silk dark" style="left:43.40px;top:690.45px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">PEDALS</div>
+<div class="silk dark" style="left:110.60px;top:714.08px;font-size:12.59px;line-height:1;font-weight:400;">SUSTPED</div>
+<div class="silk dark" style="left:110.60px;top:743.08px;font-size:12.59px;line-height:1;font-weight:400;">PSTICK</div>
+<div class="silk dark" style="left:43.40px;top:778.33px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">TIMBRE</div>
+<div class="silk dark" style="left:56.60px;top:793.70px;font-size:12.59px;line-height:1;font-weight:400;">BRIGHT</div>
+<div class="silk dark" style="left:56.60px;top:808.70px;font-size:12.59px;line-height:1;font-weight:400;">MID</div>
+<div class="silk dark" style="left:56.60px;top:823.70px;font-size:12.59px;line-height:1;font-weight:400;">SOFT</div>
+<div class="silk dark" style="left:116.60px;top:793.70px;font-size:12.59px;line-height:1;font-weight:400;">DYNO 1</div>
+<div class="silk dark" style="left:116.60px;top:808.70px;font-size:12.59px;line-height:1;font-weight:400;">DYNO 2</div>
+<div class="silk dark" style="left:43.40px;top:854.45px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">OCTAVE</div>
+<div class="silk dark" style="left:167.40px;top:854.45px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">KB ZONE</div>
+<div class="silk dark" style="left:180.60px;top:869.70px;font-size:12.59px;line-height:1;font-weight:400;">LO</div>
+<div class="silk dark" style="left:180.60px;top:884.70px;font-size:12.59px;line-height:1;font-weight:400;">MID</div>
+<div class="silk dark" style="left:180.60px;top:899.70px;font-size:12.59px;line-height:1;font-weight:400;">HI</div>
+<div class="silk dark" style="left:281.40px;top:446.45px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">ACOUSTICS</div>
+<div class="silk dark" style="left:348.60px;top:470.08px;font-size:12.59px;line-height:1;font-weight:400;">SOFT REL</div>
+<div class="silk dark" style="left:348.60px;top:499.08px;font-size:12.59px;line-height:1;font-weight:400;">STRING RES</div>
+<div class="silk dark" style="left:348.60px;top:528.08px;font-size:12.59px;line-height:1;font-weight:400;">PED NOISE</div>
+<div class="silk dark" style="left:441.40px;top:446.45px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">UNISON</div>
+<div class="silk dark" style="left:454.60px;top:461.70px;font-size:12.59px;line-height:1;font-weight:400;">1</div>
+<div class="silk dark" style="left:454.60px;top:476.70px;font-size:12.59px;line-height:1;font-weight:400;">2</div>
+<div class="silk dark" style="left:454.60px;top:491.64px;font-size:12.59px;line-height:1;font-weight:400;">3</div>
+<div class="silk dark" style="left:281.40px;top:608.45px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">KB TOUCH</div>
+<div class="silk dark" style="left:294.60px;top:623.70px;font-size:12.59px;line-height:1;font-weight:400;">LIGHT</div>
+<div class="silk dark" style="left:294.60px;top:638.70px;font-size:12.59px;line-height:1;font-weight:400;">MED</div>
+<div class="silk dark" style="left:294.60px;top:653.70px;font-size:12.59px;line-height:1;font-weight:400;">HEAVY</div>
+<div class="silk dark" style="left:405.40px;top:608.45px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">DYN COMP</div>
+<div class="silk dark" style="left:418.60px;top:623.70px;font-size:12.59px;line-height:1;font-weight:400;">1</div>
+<div class="silk dark" style="left:418.60px;top:638.70px;font-size:12.59px;line-height:1;font-weight:400;">2</div>
+<div class="silk dark" style="left:418.60px;top:653.64px;font-size:12.59px;line-height:1;font-weight:400;">3</div>
+<div class="silk dark" style="left:338.40px;top:722.45px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">PIANO SELECT</div>
+<div class="silk dark" style="left:338.40px;top:740.54px;font-size:12.59px;line-height:1;font-weight:400;">ELECTRIC</div>
+<div class="silk dark" style="left:425.80px;top:740.54px;font-size:12.59px;line-height:1;font-weight:400;">DIGITAL</div>
+<div class="silk dark" style="left:343.02px;top:755.68px;font-size:12.59px;line-height:1;font-weight:400;">UPRIGHT</div>
+<div class="silk dark" style="left:425.80px;top:755.68px;font-size:12.59px;line-height:1;font-weight:400;">CLAV</div>
+<div class="silk dark" style="left:352.21px;top:770.82px;font-size:12.59px;line-height:1;font-weight:400;">GRAND</div>
+<div class="silk dark" style="left:425.80px;top:770.82px;font-size:12.59px;line-height:1;font-weight:400;">MISC</div>
+<div class="silk dark" style="left:383.40px;top:841.30px;font-size:12.59px;line-height:1;font-weight:400;">MODEL</div>
+<div class="silk dark" style="left:391.99px;top:898.70px;font-size:12.59px;line-height:1;font-weight:400;">LIST</div>
+<div class="silk light" style="left:602.25px;top:416.87px;font-size:20.98px;line-height:1;font-weight:700;letter-spacing:1.10px;">SYNTH</div>
+<div class="silk dark" style="left:601.40px;top:446.33px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">LAYER</div>
+<div class="silk dark" style="left:614.56px;top:607.98px;font-size:12.59px;line-height:1;font-weight:400;">A</div>
+<div class="silk dark" style="left:617.68px;top:658.70px;font-size:12.59px;line-height:1;font-weight:400;">ON</div>
+<div class="silk dark" style="left:677.56px;top:607.98px;font-size:12.59px;line-height:1;font-weight:400;">B</div>
+<div class="silk dark" style="left:680.68px;top:658.70px;font-size:12.59px;line-height:1;font-weight:400;">ON</div>
+<div class="silk dark" style="left:740.28px;top:608.10px;font-size:12.59px;line-height:1;font-weight:400;">C</div>
+<div class="silk dark" style="left:743.68px;top:658.70px;font-size:12.59px;line-height:1;font-weight:400;">ON</div>
+<div class="silk dark" style="left:601.40px;top:690.45px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">PEDALS</div>
+<div class="silk dark" style="left:668.60px;top:714.08px;font-size:12.59px;line-height:1;font-weight:400;">SUSTPED</div>
+<div class="silk dark" style="left:668.60px;top:743.08px;font-size:12.59px;line-height:1;font-weight:400;">PSTICK</div>
+<div class="silk dark" style="left:601.40px;top:778.45px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">OCTAVE</div>
+<div class="silk light" style="left:802.06px;top:580.05px;font-size:12.59px;line-height:1;font-weight:400;">ATTACK</div>
+<div class="silk light" style="left:862.00px;top:580.05px;font-size:12.59px;line-height:1;font-weight:400;">DECAY</div>
+<div class="silk light" style="left:916.00px;top:580.05px;font-size:12.59px;line-height:1;font-weight:400;">RELEASE</div>
+<div class="silk dark" style="left:981.40px;top:446.45px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">MODE</div>
+<div class="silk dark" style="left:994.60px;top:461.70px;font-size:12.59px;line-height:1;font-weight:400;">SAMPLES</div>
+<div class="silk dark" style="left:994.66px;top:476.70px;font-size:12.59px;line-height:1;font-weight:400;">ANALOG</div>
+<div class="silk dark" style="left:1117.40px;top:446.45px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">SYNTH SELECT</div>
+<div class="silk dark" style="left:1157.65px;top:464.54px;font-size:12.59px;line-height:1;font-weight:400;">PADS</div>
+<div class="silk dark" style="left:1222.11px;top:464.54px;font-size:12.59px;line-height:1;font-weight:400;">VOICES</div>
+<div class="silk dark" style="left:1150.78px;top:479.68px;font-size:12.59px;line-height:1;font-weight:400;">BRASS</div>
+<div class="silk dark" style="left:1222.11px;top:479.68px;font-size:12.59px;line-height:1;font-weight:400;">PERC</div>
+<div class="silk dark" style="left:1139.90px;top:494.82px;font-size:12.59px;line-height:1;font-weight:400;">STRINGS</div>
+<div class="silk dark" style="left:1222.11px;top:494.82px;font-size:12.59px;line-height:1;font-weight:400;">MISC</div>
+<div class="silk dark" style="left:1117.40px;top:559.30px;font-size:12.59px;line-height:1;font-weight:400;">MODEL</div>
+<div class="silk dark" style="left:1250.49px;top:550.70px;font-size:12.59px;line-height:1;font-weight:400;">LIST</div>
+<div class="silk dark" style="left:836.40px;top:597.45px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">OSCILLATORS</div>
+<div class="silk dark" style="left:836.40px;top:655.60px;font-size:12.59px;line-height:1;font-weight:400;">WAVEFORM</div>
+<div class="silk dark" style="left:917.40px;top:659.10px;font-size:12.59px;line-height:1;font-weight:400;">OSC CTRL</div>
+<div class="silk dark" style="left:989.40px;top:655.60px;font-size:12.59px;line-height:1;font-weight:400;">ENVELOPE</div>
+<div class="silk dark" style="left:1064.40px;top:658.98px;font-size:12.59px;line-height:1;font-weight:400;">ENV AMT</div>
+<div class="silk dark" style="left:1130.40px;top:655.60px;font-size:12.59px;line-height:1;font-weight:400;">TO PITCH</div>
+<div class="silk dark" style="left:1199.40px;top:655.60px;font-size:12.59px;line-height:1;font-weight:400;">VELOCITY</div>
+<div class="silk dark" style="left:809.40px;top:685.33px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">FILTER</div>
+<div class="silk dark" style="left:822.60px;top:708.20px;font-size:12.59px;line-height:1;font-weight:400;">LP 12</div>
+<div class="silk dark" style="left:822.60px;top:723.20px;font-size:12.59px;line-height:1;font-weight:400;">LP 24</div>
+<div class="silk dark" style="left:822.60px;top:738.20px;font-size:12.59px;line-height:1;font-weight:400;">LP M</div>
+<div class="silk dark" style="left:882.60px;top:708.20px;font-size:12.59px;line-height:1;font-weight:400;">LP+HP</div>
+<div class="silk dark" style="left:882.60px;top:723.20px;font-size:12.59px;line-height:1;font-weight:400;">BP</div>
+<div class="silk dark" style="left:882.60px;top:738.20px;font-size:12.59px;line-height:1;font-weight:400;">HP</div>
+<div class="silk dark" style="left:1008.79px;top:747.10px;font-size:12.59px;line-height:1;font-weight:400;">FREQ</div>
+<div class="silk dark" style="left:1075.51px;top:747.10px;font-size:12.59px;line-height:1;font-weight:400;">RES</div>
+<div class="silk dark" style="left:1127.40px;top:746.98px;font-size:12.59px;line-height:1;font-weight:400;">ENV AMT</div>
+<div class="silk dark" style="left:1197.40px;top:685.45px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">UNISON</div>
+<div class="silk dark" style="left:1210.60px;top:700.70px;font-size:12.59px;line-height:1;font-weight:400;">1</div>
+<div class="silk dark" style="left:1210.60px;top:715.70px;font-size:12.59px;line-height:1;font-weight:400;">2</div>
+<div class="silk dark" style="left:1210.60px;top:730.64px;font-size:12.59px;line-height:1;font-weight:400;">3</div>
+<div class="silk dark" style="left:849.90px;top:773.33px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">FILTER ENV</div>
+<div class="silk dark" style="left:849.96px;top:826.30px;font-size:12.59px;line-height:1;font-weight:400;">ATTACK</div>
+<div class="silk dark" style="left:909.90px;top:826.30px;font-size:12.59px;line-height:1;font-weight:400;">DECAY</div>
+<div class="silk dark" style="left:963.90px;top:826.30px;font-size:12.59px;line-height:1;font-weight:400;">RELEASE</div>
+<div class="silk dark" style="left:1033.90px;top:773.33px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">KBD TRK</div>
+<div class="silk dark" style="left:1047.10px;top:788.70px;font-size:12.59px;line-height:1;font-weight:400;">OFF</div>
+<div class="silk dark" style="left:1047.10px;top:803.70px;font-size:12.59px;line-height:1;font-weight:400;">1/3</div>
+<div class="silk dark" style="left:1047.10px;top:818.70px;font-size:12.59px;line-height:1;font-weight:400;">2/3</div>
+<div class="silk dark" style="left:1047.10px;top:833.70px;font-size:12.59px;line-height:1;font-weight:400;">1</div>
+<div class="silk dark" style="left:1145.90px;top:773.33px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">VEL</div>
+<div class="silk dark" style="left:1159.10px;top:788.70px;font-size:12.59px;line-height:1;font-weight:400;">OFF</div>
+<div class="silk dark" style="left:1159.10px;top:803.70px;font-size:12.59px;line-height:1;font-weight:400;">ON</div>
+<div class="silk dark" style="left:831.90px;top:861.45px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">VOICE</div>
+<div class="silk dark" style="left:845.10px;top:891.70px;font-size:12.59px;line-height:1;font-weight:400;">MONO</div>
+<div class="silk dark" style="left:845.10px;top:906.70px;font-size:12.59px;line-height:1;font-weight:400;">LEGATO</div>
+<div class="silk dark" style="left:979.13px;top:923.10px;font-size:12.59px;line-height:1;font-weight:400;">GLIDE</div>
+<div class="silk dark" style="left:1039.90px;top:861.45px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">VIBRATO</div>
+<div class="silk dark" style="left:1053.10px;top:876.70px;font-size:12.59px;line-height:1;font-weight:400;">DLY 1</div>
+<div class="silk dark" style="left:1053.10px;top:891.70px;font-size:12.59px;line-height:1;font-weight:400;">DLY 2</div>
+<div class="silk dark" style="left:1053.10px;top:906.70px;font-size:12.59px;line-height:1;font-weight:400;">WHEEL</div>
+<div class="silk dark" style="left:1163.90px;top:861.45px;font-size:12.59px;line-height:1;font-weight:700;letter-spacing:1.10px;">KB ZONE</div>
+<div class="silk dark" style="left:1177.10px;top:876.70px;font-size:12.59px;line-height:1;font-weight:400;">LO</div>
+<div class="silk dark" style="left:1177.10px;top:891.70px;font-size:12.59px;line-height:1;font-weight:400;">MID</div>
+<div class="silk dark" style="left:1177.10px;top:906.70px;font-size:12.59px;line-height:1;font-weight:400;">HI</div>
+</div>
+<script>
+const readout = document.getElementById('readout');
+document.addEventListener('click', event => {
+  const hit = event.target.closest('.hit');
+  if (!hit) { return; }
+  readout.innerHTML = '<b>' + hit.id + '</b> &nbsp; ' + hit.dataset.kind +
+    ' &nbsp; ' + hit.dataset.at + (hit.dataset.legend ? ' &nbsp; “' +
+    hit.dataset.legend + '”' : '');
+  if (hit.classList.contains('button')) { hit.classList.toggle('on'); }
+  if (hit.classList.contains('lamp')) { hit.classList.toggle('on'); }
+});
+</script>

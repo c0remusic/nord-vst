@@ -1,0 +1,644 @@
+{
+ "rates": [
+  {
+   "raw": 0,
+   "table_bpm": 32,
+   "phase_per_unit_w2": 11.650844444444445
+  },
+  {
+   "raw": 1,
+   "table_bpm": 32,
+   "phase_per_unit_w2": 11.650844444444445
+  },
+  {
+   "raw": 2,
+   "table_bpm": 36,
+   "phase_per_unit_w2": 13.107199999999999
+  },
+  {
+   "raw": 3,
+   "table_bpm": 40,
+   "phase_per_unit_w2": 14.563555555555554
+  },
+  {
+   "raw": 4,
+   "table_bpm": 48,
+   "phase_per_unit_w2": 17.476266666666668
+  },
+  {
+   "raw": 5,
+   "table_bpm": 52,
+   "phase_per_unit_w2": 18.93262222222222
+  },
+  {
+   "raw": 6,
+   "table_bpm": 56,
+   "phase_per_unit_w2": 20.38897777777778
+  },
+  {
+   "raw": 7,
+   "table_bpm": 60,
+   "phase_per_unit_w2": 21.845333333333333
+  },
+  {
+   "raw": 8,
+   "table_bpm": 68,
+   "phase_per_unit_w2": 24.758044444444444
+  },
+  {
+   "raw": 9,
+   "table_bpm": 72,
+   "phase_per_unit_w2": 26.214399999999998
+  },
+  {
+   "raw": 10,
+   "table_bpm": 76,
+   "phase_per_unit_w2": 27.670755555555555
+  },
+  {
+   "raw": 11,
+   "table_bpm": 84,
+   "phase_per_unit_w2": 30.583466666666666
+  },
+  {
+   "raw": 12,
+   "table_bpm": 88,
+   "phase_per_unit_w2": 32.03982222222222
+  },
+  {
+   "raw": 13,
+   "table_bpm": 92,
+   "phase_per_unit_w2": 33.49617777777778
+  },
+  {
+   "raw": 14,
+   "table_bpm": 96,
+   "phase_per_unit_w2": 34.952533333333335
+  },
+  {
+   "raw": 15,
+   "table_bpm": 100,
+   "phase_per_unit_w2": 36.40888888888889
+  },
+  {
+   "raw": 16,
+   "table_bpm": 108,
+   "phase_per_unit_w2": 39.321600000000004
+  },
+  {
+   "raw": 17,
+   "table_bpm": 112,
+   "phase_per_unit_w2": 40.77795555555556
+  },
+  {
+   "raw": 18,
+   "table_bpm": 116,
+   "phase_per_unit_w2": 42.23431111111111
+  },
+  {
+   "raw": 19,
+   "table_bpm": 120,
+   "phase_per_unit_w2": 43.690666666666665
+  },
+  {
+   "raw": 20,
+   "table_bpm": 124,
+   "phase_per_unit_w2": 45.147022222222226
+  },
+  {
+   "raw": 21,
+   "table_bpm": 128,
+   "phase_per_unit_w2": 46.60337777777778
+  },
+  {
+   "raw": 22,
+   "table_bpm": 132,
+   "phase_per_unit_w2": 48.059733333333334
+  },
+  {
+   "raw": 23,
+   "table_bpm": 136,
+   "phase_per_unit_w2": 49.51608888888889
+  },
+  {
+   "raw": 24,
+   "table_bpm": 140,
+   "phase_per_unit_w2": 50.97244444444445
+  },
+  {
+   "raw": 25,
+   "table_bpm": 144,
+   "phase_per_unit_w2": 52.428799999999995
+  },
+  {
+   "raw": 26,
+   "table_bpm": 148,
+   "phase_per_unit_w2": 53.885155555555556
+  },
+  {
+   "raw": 27,
+   "table_bpm": 152,
+   "phase_per_unit_w2": 55.34151111111111
+  },
+  {
+   "raw": 28,
+   "table_bpm": 156,
+   "phase_per_unit_w2": 56.79786666666667
+  },
+  {
+   "raw": 29,
+   "table_bpm": 156,
+   "phase_per_unit_w2": 56.79786666666667
+  },
+  {
+   "raw": 30,
+   "table_bpm": 160,
+   "phase_per_unit_w2": 58.25422222222222
+  },
+  {
+   "raw": 31,
+   "table_bpm": 164,
+   "phase_per_unit_w2": 59.71057777777778
+  },
+  {
+   "raw": 32,
+   "table_bpm": 168,
+   "phase_per_unit_w2": 61.16693333333333
+  },
+  {
+   "raw": 33,
+   "table_bpm": 172,
+   "phase_per_unit_w2": 62.62328888888889
+  },
+  {
+   "raw": 34,
+   "table_bpm": 172,
+   "phase_per_unit_w2": 62.62328888888889
+  },
+  {
+   "raw": 35,
+   "table_bpm": 176,
+   "phase_per_unit_w2": 64.07964444444444
+  },
+  {
+   "raw": 36,
+   "table_bpm": 180,
+   "phase_per_unit_w2": 65.536
+  },
+  {
+   "raw": 37,
+   "table_bpm": 184,
+   "phase_per_unit_w2": 66.99235555555556
+  },
+  {
+   "raw": 38,
+   "table_bpm": 188,
+   "phase_per_unit_w2": 68.44871111111111
+  },
+  {
+   "raw": 39,
+   "table_bpm": 188,
+   "phase_per_unit_w2": 68.44871111111111
+  },
+  {
+   "raw": 40,
+   "table_bpm": 192,
+   "phase_per_unit_w2": 69.90506666666667
+  },
+  {
+   "raw": 41,
+   "table_bpm": 196,
+   "phase_per_unit_w2": 71.36142222222222
+  },
+  {
+   "raw": 42,
+   "table_bpm": 200,
+   "phase_per_unit_w2": 72.81777777777778
+  },
+  {
+   "raw": 43,
+   "table_bpm": 200,
+   "phase_per_unit_w2": 72.81777777777778
+  },
+  {
+   "raw": 44,
+   "table_bpm": 204,
+   "phase_per_unit_w2": 74.27413333333332
+  },
+  {
+   "raw": 45,
+   "table_bpm": 208,
+   "phase_per_unit_w2": 75.73048888888889
+  },
+  {
+   "raw": 46,
+   "table_bpm": 212,
+   "phase_per_unit_w2": 77.18684444444445
+  },
+  {
+   "raw": 47,
+   "table_bpm": 216,
+   "phase_per_unit_w2": 78.64320000000001
+  },
+  {
+   "raw": 48,
+   "table_bpm": 216,
+   "phase_per_unit_w2": 78.64320000000001
+  },
+  {
+   "raw": 49,
+   "table_bpm": 220,
+   "phase_per_unit_w2": 80.09955555555555
+  },
+  {
+   "raw": 50,
+   "table_bpm": 224,
+   "phase_per_unit_w2": 81.55591111111112
+  },
+  {
+   "raw": 51,
+   "table_bpm": 228,
+   "phase_per_unit_w2": 83.01226666666666
+  },
+  {
+   "raw": 52,
+   "table_bpm": 232,
+   "phase_per_unit_w2": 84.46862222222222
+  },
+  {
+   "raw": 53,
+   "table_bpm": 236,
+   "phase_per_unit_w2": 85.92497777777777
+  },
+  {
+   "raw": 54,
+   "table_bpm": 240,
+   "phase_per_unit_w2": 87.38133333333333
+  },
+  {
+   "raw": 55,
+   "table_bpm": 244,
+   "phase_per_unit_w2": 88.83768888888888
+  },
+  {
+   "raw": 56,
+   "table_bpm": 248,
+   "phase_per_unit_w2": 90.29404444444445
+  },
+  {
+   "raw": 57,
+   "table_bpm": 252,
+   "phase_per_unit_w2": 91.7504
+  },
+  {
+   "raw": 58,
+   "table_bpm": 256,
+   "phase_per_unit_w2": 93.20675555555556
+  },
+  {
+   "raw": 59,
+   "table_bpm": 260,
+   "phase_per_unit_w2": 94.6631111111111
+  },
+  {
+   "raw": 60,
+   "table_bpm": 264,
+   "phase_per_unit_w2": 96.11946666666667
+  },
+  {
+   "raw": 61,
+   "table_bpm": 268,
+   "phase_per_unit_w2": 97.57582222222223
+  },
+  {
+   "raw": 62,
+   "table_bpm": 276,
+   "phase_per_unit_w2": 100.48853333333332
+  },
+  {
+   "raw": 63,
+   "table_bpm": 280,
+   "phase_per_unit_w2": 101.9448888888889
+  },
+  {
+   "raw": 64,
+   "table_bpm": 284,
+   "phase_per_unit_w2": 103.40124444444444
+  },
+  {
+   "raw": 65,
+   "table_bpm": 292,
+   "phase_per_unit_w2": 106.31395555555555
+  },
+  {
+   "raw": 66,
+   "table_bpm": 296,
+   "phase_per_unit_w2": 107.77031111111111
+  },
+  {
+   "raw": 67,
+   "table_bpm": 304,
+   "phase_per_unit_w2": 110.68302222222222
+  },
+  {
+   "raw": 68,
+   "table_bpm": 308,
+   "phase_per_unit_w2": 112.13937777777778
+  },
+  {
+   "raw": 69,
+   "table_bpm": 316,
+   "phase_per_unit_w2": 115.05208888888889
+  },
+  {
+   "raw": 70,
+   "table_bpm": 324,
+   "phase_per_unit_w2": 117.96480000000001
+  },
+  {
+   "raw": 71,
+   "table_bpm": 332,
+   "phase_per_unit_w2": 120.8775111111111
+  },
+  {
+   "raw": 72,
+   "table_bpm": 340,
+   "phase_per_unit_w2": 123.79022222222223
+  },
+  {
+   "raw": 73,
+   "table_bpm": 348,
+   "phase_per_unit_w2": 126.70293333333333
+  },
+  {
+   "raw": 74,
+   "table_bpm": 356,
+   "phase_per_unit_w2": 129.61564444444446
+  },
+  {
+   "raw": 75,
+   "table_bpm": 364,
+   "phase_per_unit_w2": 132.52835555555555
+  },
+  {
+   "raw": 76,
+   "table_bpm": 372,
+   "phase_per_unit_w2": 135.44106666666667
+  },
+  {
+   "raw": 77,
+   "table_bpm": 380,
+   "phase_per_unit_w2": 138.35377777777776
+  },
+  {
+   "raw": 78,
+   "table_bpm": 392,
+   "phase_per_unit_w2": 142.72284444444443
+  },
+  {
+   "raw": 79,
+   "table_bpm": 400,
+   "phase_per_unit_w2": 145.63555555555556
+  },
+  {
+   "raw": 80,
+   "table_bpm": 408,
+   "phase_per_unit_w2": 148.54826666666665
+  },
+  {
+   "raw": 81,
+   "table_bpm": 420,
+   "phase_per_unit_w2": 152.91733333333335
+  },
+  {
+   "raw": 82,
+   "table_bpm": 432,
+   "phase_per_unit_w2": 157.28640000000001
+  },
+  {
+   "raw": 83,
+   "table_bpm": 440,
+   "phase_per_unit_w2": 160.1991111111111
+  },
+  {
+   "raw": 84,
+   "table_bpm": 452,
+   "phase_per_unit_w2": 164.56817777777778
+  },
+  {
+   "raw": 85,
+   "table_bpm": 464,
+   "phase_per_unit_w2": 168.93724444444445
+  },
+  {
+   "raw": 86,
+   "table_bpm": 476,
+   "phase_per_unit_w2": 173.3063111111111
+  },
+  {
+   "raw": 87,
+   "table_bpm": 488,
+   "phase_per_unit_w2": 177.67537777777775
+  },
+  {
+   "raw": 88,
+   "table_bpm": 504,
+   "phase_per_unit_w2": 183.5008
+  },
+  {
+   "raw": 89,
+   "table_bpm": 516,
+   "phase_per_unit_w2": 187.86986666666667
+  },
+  {
+   "raw": 90,
+   "table_bpm": 532,
+   "phase_per_unit_w2": 193.6952888888889
+  },
+  {
+   "raw": 91,
+   "table_bpm": 548,
+   "phase_per_unit_w2": 199.5207111111111
+  },
+  {
+   "raw": 92,
+   "table_bpm": 564,
+   "phase_per_unit_w2": 205.34613333333334
+  },
+  {
+   "raw": 93,
+   "table_bpm": 580,
+   "phase_per_unit_w2": 211.17155555555556
+  },
+  {
+   "raw": 94,
+   "table_bpm": 596,
+   "phase_per_unit_w2": 216.99697777777777
+  },
+  {
+   "raw": 95,
+   "table_bpm": 616,
+   "phase_per_unit_w2": 224.27875555555556
+  },
+  {
+   "raw": 96,
+   "table_bpm": 636,
+   "phase_per_unit_w2": 231.56053333333332
+  },
+  {
+   "raw": 97,
+   "table_bpm": 656,
+   "phase_per_unit_w2": 238.84231111111112
+  },
+  {
+   "raw": 98,
+   "table_bpm": 676,
+   "phase_per_unit_w2": 246.1240888888889
+  },
+  {
+   "raw": 99,
+   "table_bpm": 700,
+   "phase_per_unit_w2": 254.86222222222221
+  },
+  {
+   "raw": 100,
+   "table_bpm": 724,
+   "phase_per_unit_w2": 263.60035555555555
+  },
+  {
+   "raw": 101,
+   "table_bpm": 752,
+   "phase_per_unit_w2": 273.79484444444444
+  },
+  {
+   "raw": 102,
+   "table_bpm": 784,
+   "phase_per_unit_w2": 285.44568888888887
+  },
+  {
+   "raw": 103,
+   "table_bpm": 820,
+   "phase_per_unit_w2": 298.5528888888889
+  },
+  {
+   "raw": 104,
+   "table_bpm": 856,
+   "phase_per_unit_w2": 311.6600888888889
+  },
+  {
+   "raw": 105,
+   "table_bpm": 900,
+   "phase_per_unit_w2": 327.68
+  },
+  {
+   "raw": 106,
+   "table_bpm": 944,
+   "phase_per_unit_w2": 343.6999111111111
+  },
+  {
+   "raw": 107,
+   "table_bpm": 988,
+   "phase_per_unit_w2": 359.7198222222222
+  },
+  {
+   "raw": 108,
+   "table_bpm": 1040,
+   "phase_per_unit_w2": 378.6524444444444
+  },
+  {
+   "raw": 109,
+   "table_bpm": 1092,
+   "phase_per_unit_w2": 397.58506666666665
+  },
+  {
+   "raw": 110,
+   "table_bpm": 1148,
+   "phase_per_unit_w2": 417.9740444444444
+  },
+  {
+   "raw": 111,
+   "table_bpm": 1204,
+   "phase_per_unit_w2": 438.36302222222224
+  },
+  {
+   "raw": 112,
+   "table_bpm": 1264,
+   "phase_per_unit_w2": 460.20835555555556
+  },
+  {
+   "raw": 113,
+   "table_bpm": 1324,
+   "phase_per_unit_w2": 482.05368888888887
+  },
+  {
+   "raw": 114,
+   "table_bpm": 1392,
+   "phase_per_unit_w2": 506.81173333333334
+  },
+  {
+   "raw": 115,
+   "table_bpm": 1456,
+   "phase_per_unit_w2": 530.1134222222222
+  },
+  {
+   "raw": 116,
+   "table_bpm": 1524,
+   "phase_per_unit_w2": 554.8714666666666
+  },
+  {
+   "raw": 117,
+   "table_bpm": 1596,
+   "phase_per_unit_w2": 581.0858666666667
+  },
+  {
+   "raw": 118,
+   "table_bpm": 1668,
+   "phase_per_unit_w2": 607.3002666666666
+  },
+  {
+   "raw": 119,
+   "table_bpm": 1744,
+   "phase_per_unit_w2": 634.9710222222222
+  },
+  {
+   "raw": 120,
+   "table_bpm": 1820,
+   "phase_per_unit_w2": 662.6417777777777
+  },
+  {
+   "raw": 121,
+   "table_bpm": 1900,
+   "phase_per_unit_w2": 691.7688888888889
+  },
+  {
+   "raw": 122,
+   "table_bpm": 1980,
+   "phase_per_unit_w2": 720.896
+  },
+  {
+   "raw": 123,
+   "table_bpm": 2060,
+   "phase_per_unit_w2": 750.0231111111111
+  },
+  {
+   "raw": 124,
+   "table_bpm": 2144,
+   "phase_per_unit_w2": 780.6065777777778
+  },
+  {
+   "raw": 125,
+   "table_bpm": 2228,
+   "phase_per_unit_w2": 811.1900444444444
+  },
+  {
+   "raw": 126,
+   "table_bpm": 2312,
+   "phase_per_unit_w2": 841.773511111111
+  },
+  {
+   "raw": 127,
+   "table_bpm": 2400,
+   "phase_per_unit_w2": 873.8133333333334
+  }
+ ]
+}

@@ -1,0 +1,132 @@
+{
+ "_doc": "Calque input for effects_panel injection. nx/ny are the traced centres on the flat LAYER EFFECTS art (0..1). Regenerate the source with tools/flat_label.py; this is the committed snapshot compose_panel reads. W is the section content width in mm; H=W*801/970 (isotropic by width, ticket 04). bad ids matched a wrong blob and are placed relative to a block anchor instead. The three formerly-bad anchors (mod1.on, amp.variation, delay.effects) were mismatched by the Hungarian and are hand-placed here: mod1.on and amp.variation mirror the mod2/mod1 on-type and variation-type offsets, delay.effects sits above its VARIATION paddle. delay.effects stays a phantom rocker until the dot-list model fix.",
+ "W": 408.0,
+ "art_h_over_w": 0.8257731958762886,
+ "bad": {},
+ "anchors": {
+  "mod1.rate": {
+   "nx": 0.1749,
+   "ny": 0.175
+  },
+  "mod1.amount": {
+   "nx": 0.3106,
+   "ny": 0.175
+  },
+  "mod2.rate": {
+   "nx": 0.1749,
+   "ny": 0.3687
+  },
+  "mod2.amount": {
+   "nx": 0.3107,
+   "ny": 0.3688
+  },
+  "amp.drive": {
+   "nx": 0.1749,
+   "ny": 0.5526
+  },
+  "amp.freq": {
+   "nx": 0.3107,
+   "ny": 0.5526
+  },
+  "amp.bass": {
+   "nx": 0.1749,
+   "ny": 0.7169
+  },
+  "amp.mid": {
+   "nx": 0.3108,
+   "ny": 0.7169
+  },
+  "amp.treble": {
+   "nx": 0.4466,
+   "ny": 0.7169
+  },
+  "delay.tempo": {
+   "nx": 0.6405,
+   "ny": 0.1914
+  },
+  "delay.mix": {
+   "nx": 0.7628,
+   "ny": 0.3999
+  },
+  "delay.feedback": {
+   "nx": 0.8913,
+   "ny": 0.1485
+  },
+  "comp.amount": {
+   "nx": 0.6381,
+   "ny": 0.589
+  },
+  "reverb.mix": {
+   "nx": 0.7681,
+   "ny": 0.723
+  },
+  "mod1.type": {
+   "nx": 0.4696,
+   "ny": 0.1493
+  },
+  "mod1.variation": {
+   "nx": 0.4309,
+   "ny": 0.226
+  },
+  "mod2.type": {
+   "nx": 0.4309,
+   "ny": 0.4145
+  },
+  "mod2.variation": {
+   "nx": 0.5046,
+   "ny": 0.5269
+  },
+  "mod2.on": {
+   "nx": 0.535,
+   "ny": 0.4032
+  },
+  "amp.model": {
+   "nx": 0.4515,
+   "ny": 0.6036
+  },
+  "amp.on": {
+   "nx": 0.535,
+   "ny": 0.7079
+  },
+  "delay.tap": {
+   "nx": 0.64,
+   "ny": 0.37
+  },
+  "delay.variation": {
+   "nx": 0.7629,
+   "ny": 0.2503
+  },
+  "delay.on": {
+   "nx": 0.8814,
+   "ny": 0.3321
+  },
+  "comp.on": {
+   "nx": 0.6412,
+   "ny": 0.7328
+  },
+  "reverb.type": {
+   "nx": 0.7613,
+   "ny": 0.5967
+  },
+  "reverb.variation": {
+   "nx": 0.8959,
+   "ny": 0.7328
+  },
+  "reverb.on": {
+   "nx": 0.8784,
+   "ny": 0.6273
+  },
+  "mod1.on": {
+   "nx": 0.585,
+   "ny": 0.16
+  },
+  "amp.variation": {
+   "nx": 0.38,
+   "ny": 0.66
+  },
+  "delay.effects": {
+   "nx": 0.763,
+   "ny": 0.17
+  }
+ }
+}

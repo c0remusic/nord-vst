@@ -1,0 +1,228 @@
+{
+ "presets_w2": [
+  {
+   "name": "Alien Font1",
+   "flag": 1,
+   "steps": 16,
+   "a": "SS_SS_LSSLSSS_SS",
+   "b": "SSSS_SLSSLSS_SSS",
+   "extra": 0
+  },
+  {
+   "name": "Alien Font2",
+   "flag": 1,
+   "steps": 16,
+   "a": "S_LSSSSSS_SS_SLS",
+   "b": "_SLSSSSSSSS_SSLS",
+   "extra": 0
+  },
+  {
+   "name": "Deep Resonating",
+   "flag": 0,
+   "steps": 16,
+   "a": "SSLSSLSSLSSLSSSS",
+   "b": "",
+   "extra": 0
+  },
+  {
+   "name": "Delayed1",
+   "flag": 1,
+   "steps": 16,
+   "a": "SSLSSS__SS___SLS",
+   "b": "SSLS__LS__SLS___",
+   "extra": 0
+  },
+  {
+   "name": "Delayed2",
+   "flag": 0,
+   "steps": 16,
+   "a": "SLSSLSSLSSSSLSSS",
+   "b": "",
+   "extra": 0
+  },
+  {
+   "name": "Delayed3",
+   "flag": 0,
+   "steps": 8,
+   "a": "S_LS_LSS",
+   "b": "",
+   "extra": 0
+  },
+  {
+   "name": "Delay Like",
+   "flag": 1,
+   "steps": 16,
+   "a": "SSLSSSLS______S_",
+   "b": "SSLS____SSLSS___",
+   "extra": 0
+  },
+  {
+   "name": "Drill Sequence",
+   "flag": 0,
+   "steps": 16,
+   "a": "SSLSS_LSS_LSS___",
+   "b": "",
+   "extra": 0
+  },
+  {
+   "name": "Lofi LEad",
+   "flag": 0,
+   "steps": 16,
+   "a": "S_LS_LS_S_LS_LSS",
+   "b": "",
+   "extra": 0
+  },
+  {
+   "name": "Muschatchi Pad",
+   "flag": 0,
+   "steps": 8,
+   "a": "LSLS_L_S",
+   "b": "",
+   "extra": 0
+  },
+  {
+   "name": "Pad Hack 1",
+   "flag": 0,
+   "steps": 16,
+   "a": "SSSSLSSSSSSSSSLS",
+   "b": "",
+   "extra": 0
+  },
+  {
+   "name": "Pad Hack 2",
+   "flag": 0,
+   "steps": 16,
+   "a": "SSS_SS__SS_SS_SL",
+   "b": "",
+   "extra": 0
+  },
+  {
+   "name": "Pad Hack 3",
+   "flag": 1,
+   "steps": 16,
+   "a": "LS_SS_LS__S__S__",
+   "b": "__S__S__LS_SS_LS",
+   "extra": 0
+  },
+  {
+   "name": "Pad Hack 4",
+   "flag": 1,
+   "steps": 8,
+   "a": "S_S_S_SS",
+   "b": "S_S_SSS_",
+   "extra": 0
+  },
+  {
+   "name": "Progressive 1",
+   "flag": 0,
+   "steps": 16,
+   "a": "LLS_LLSSS_SLSSLS",
+   "b": "",
+   "extra": 0
+  },
+  {
+   "name": "Progressive 2",
+   "flag": 0,
+   "steps": 16,
+   "a": "SLSSLSSLSSLSLSLS",
+   "b": "",
+   "extra": 0
+  },
+  {
+   "name": "Progressive 3",
+   "flag": 0,
+   "steps": 16,
+   "a": "LSSLSSSSLSSLSSLS",
+   "b": "",
+   "extra": 0
+  },
+  {
+   "name": "Progressive 4",
+   "flag": 0,
+   "steps": 16,
+   "a": "S_S_LSS_S_S_LSS_",
+   "b": "",
+   "extra": 0
+  },
+  {
+   "name": "Progressive 5",
+   "flag": 0,
+   "steps": 16,
+   "a": "LSLSLSSSSSSLSSLS",
+   "b": "",
+   "extra": 0
+  },
+  {
+   "name": "Pulsating",
+   "flag": 1,
+   "steps": 8,
+   "a": "LSSSS___",
+   "b": "SLSS__S_",
+   "extra": 0
+  },
+  {
+   "name": "Ringaracka 1",
+   "flag": 1,
+   "steps": 16,
+   "a": "S_S_LLS_____LSSS",
+   "b": "S_S_____LLS___SS",
+   "extra": 0
+  },
+  {
+   "name": "Ringaracka 2",
+   "flag": 0,
+   "steps": 16,
+   "a": "L_S_LL__S_S_SS__",
+   "b": "",
+   "extra": 0
+  },
+  {
+   "name": "Ringaracka 3",
+   "flag": 0,
+   "steps": 16,
+   "a": "S___LLS_S___SSS_",
+   "b": "",
+   "extra": 0
+  },
+  {
+   "name": "Ringaracka 4",
+   "flag": 0,
+   "steps": 16,
+   "a": "L___SSSSL___L___",
+   "b": "",
+   "extra": 0
+  },
+  {
+   "name": "RWGate 1",
+   "flag": 1,
+   "steps": 16,
+   "a": "SS_S_S_S_S_S_SSS",
+   "b": "S__SS_SSS_SS__SS",
+   "extra": 0
+  },
+  {
+   "name": "RWGate 2",
+   "flag": 1,
+   "steps": 16,
+   "a": "S_S__SS_S_S_SSLS",
+   "b": "SS__SS__SS_SSSLS",
+   "extra": 0
+  },
+  {
+   "name": "RWGate 3",
+   "flag": 1,
+   "steps": 16,
+   "a": "SSS_SSSSS_SSS_S_",
+   "b": "S_SS_SSSSSSSSS_S",
+   "extra": 0
+  },
+  {
+   "name": "RWGate 4",
+   "flag": 1,
+   "steps": 16,
+   "a": "S__S_SS_S_S_SS__",
+   "b": "S___SS__SS_SSS__",
+   "extra": 0
+  }
+ ]
+}

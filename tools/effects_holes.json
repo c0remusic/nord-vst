@@ -1,0 +1,549 @@
+{
+ "_doc": "measured by tools/effects_holes.py on flat_layer_effects.png, art px; do not edit",
+ "art_px": [
+  970,
+  801
+ ],
+ "holes": {
+  "mod1.rate": {
+   "cx": 169.5,
+   "cy": 140.5,
+   "w": 60,
+   "h": 60
+  },
+  "mod1.amount": {
+   "cx": 301.5,
+   "cy": 140.5,
+   "w": 60,
+   "h": 60
+  },
+  "mod1.type.rm": {
+   "cx": 411.0,
+   "cy": 95.5,
+   "w": 5,
+   "h": 12
+  },
+  "mod1.type.trem": {
+   "cx": 410.5,
+   "cy": 120.0,
+   "w": 6,
+   "h": 11
+  },
+  "mod1.type.apan": {
+   "cx": 410.5,
+   "cy": 144.0,
+   "w": 6,
+   "h": 11
+  },
+  "mod1.type.awah": {
+   "cx": 424.0,
+   "cy": 95.5,
+   "w": 5,
+   "h": 12
+  },
+  "mod1.type.wah": {
+   "cx": 424.5,
+   "cy": 120.0,
+   "w": 6,
+   "h": 11
+  },
+  "mod1.type.pump": {
+   "cx": 424.5,
+   "cy": 144.0,
+   "w": 6,
+   "h": 11
+  },
+  "mod1.type.select": {
+   "cx": 417.5,
+   "cy": 181.0,
+   "w": 72,
+   "h": 35
+  },
+  "mod1.variation.lamp": {
+   "cx": 366.0,
+   "cy": 188.0,
+   "w": 11,
+   "h": 11
+  },
+  "mod1.on": {
+   "cx": 518.5,
+   "cy": 170.5,
+   "w": 34,
+   "h": 72
+  },
+  "mod1.on.lamp": {
+   "cx": 530.5,
+   "cy": 118.5,
+   "w": 10,
+   "h": 10
+  },
+  "mod1.variation": {
+   "cx": 406.0,
+   "cy": 213.0,
+   "w": 61,
+   "h": 9
+  },
+  "mod2.rate": {
+   "cx": 169.5,
+   "cy": 295.5,
+   "w": 60,
+   "h": 60
+  },
+  "mod2.amount": {
+   "cx": 301.5,
+   "cy": 295.5,
+   "w": 60,
+   "h": 60
+  },
+  "mod2.type.phas": {
+   "cx": 410.5,
+   "cy": 295.0,
+   "w": 6,
+   "h": 11
+  },
+  "mod2.type.flang": {
+   "cx": 410.5,
+   "cy": 271.0,
+   "w": 6,
+   "h": 11
+  },
+  "mod2.type.chor": {
+   "cx": 411.0,
+   "cy": 246.5,
+   "w": 5,
+   "h": 12
+  },
+  "mod2.type.vibe": {
+   "cx": 424.0,
+   "cy": 246.5,
+   "w": 5,
+   "h": 12
+  },
+  "mod2.type.ens": {
+   "cx": 424.5,
+   "cy": 271.0,
+   "w": 6,
+   "h": 11
+  },
+  "mod2.type.spin": {
+   "cx": 424.5,
+   "cy": 295.0,
+   "w": 6,
+   "h": 11
+  },
+  "mod2.type.select": {
+   "cx": 417.5,
+   "cy": 332.0,
+   "w": 72,
+   "h": 35
+  },
+  "mod2.variation.lamp": {
+   "cx": 366.0,
+   "cy": 339.0,
+   "w": 11,
+   "h": 11
+  },
+  "mod2.on": {
+   "cx": 519.0,
+   "cy": 323.0,
+   "w": 33,
+   "h": 71
+  },
+  "mod2.on.lamp": {
+   "cx": 530.5,
+   "cy": 271.0,
+   "w": 10,
+   "h": 11
+  },
+  "fx.focus.piano": {
+   "cx": 39.0,
+   "cy": 264.0,
+   "w": 11,
+   "h": 11
+  },
+  "fx.focus.synth": {
+   "cx": 25.0,
+   "cy": 403.0,
+   "w": 11,
+   "h": 11
+  },
+  "fx.focus.piano.pick": {
+   "cx": 56.5,
+   "cy": 315.0,
+   "w": 74,
+   "h": 37
+  },
+  "fx.focus.synth.pick": {
+   "cx": 55.5,
+   "cy": 452.5,
+   "w": 72,
+   "h": 34
+  },
+  "mod2.variation": {
+   "cx": 412.0,
+   "cy": 361.0,
+   "w": 61,
+   "h": 9
+  },
+  "amp.drive": {
+   "cx": 169.5,
+   "cy": 442.5,
+   "w": 60,
+   "h": 60
+  },
+  "amp.freq": {
+   "cx": 301.5,
+   "cy": 442.5,
+   "w": 60,
+   "h": 60
+  },
+  "amp.bass": {
+   "cx": 169.5,
+   "cy": 573.5,
+   "w": 60,
+   "h": 62
+  },
+  "amp.mid": {
+   "cx": 301.5,
+   "cy": 573.5,
+   "w": 60,
+   "h": 62
+  },
+  "amp.treble": {
+   "cx": 433.5,
+   "cy": 573.5,
+   "w": 60,
+   "h": 62
+  },
+  "amp.type.small": {
+   "cx": 430.5,
+   "cy": 398.0,
+   "w": 6,
+   "h": 11
+  },
+  "amp.type.jc": {
+   "cx": 431.0,
+   "cy": 422.0,
+   "w": 5,
+   "h": 11
+  },
+  "amp.type.twin": {
+   "cx": 431.0,
+   "cy": 446.0,
+   "w": 5,
+   "h": 11
+  },
+  "amp.rotary.lamp": {
+   "cx": 444.5,
+   "cy": 398.0,
+   "w": 6,
+   "h": 11
+  },
+  "amp.type.lp": {
+   "cx": 445.0,
+   "cy": 422.0,
+   "w": 7,
+   "h": 11
+  },
+  "amp.type.hp": {
+   "cx": 444.5,
+   "cy": 446.5,
+   "w": 6,
+   "h": 12
+  },
+  "amp.type.select": {
+   "cx": 437.5,
+   "cy": 483.5,
+   "w": 72,
+   "h": 34
+  },
+  "amp.variation.lamp": {
+   "cx": 386.0,
+   "cy": 490.5,
+   "w": 11,
+   "h": 10
+  },
+  "amp.variation": {
+   "cx": 432.0,
+   "cy": 513.0,
+   "w": 61,
+   "h": 9
+  },
+  "amp.on": {
+   "cx": 518.5,
+   "cy": 566.5,
+   "w": 34,
+   "h": 72
+  },
+  "amp.on.lamp": {
+   "cx": 530.5,
+   "cy": 515.0,
+   "w": 10,
+   "h": 11
+  },
+  "delay.tempo": {
+   "cx": 621.5,
+   "cy": 153.5,
+   "w": 60,
+   "h": 60
+  },
+  "delay.feedback": {
+   "cx": 864.5,
+   "cy": 118.5,
+   "w": 60,
+   "h": 60
+  },
+  "delay.mix": {
+   "cx": 739.5,
+   "cy": 320.5,
+   "w": 60,
+   "h": 60
+  },
+  "delay.effects.chor": {
+   "cx": 740.0,
+   "cy": 116.5,
+   "w": 11,
+   "h": 10
+  },
+  "delay.effects.vibe": {
+   "cx": 740.0,
+   "cy": 140.0,
+   "w": 11,
+   "h": 11
+  },
+  "delay.effects.ens": {
+   "cx": 740.0,
+   "cy": 163.5,
+   "w": 11,
+   "h": 10
+  },
+  "delay.effects.select": {
+   "cx": 739.5,
+   "cy": 200.5,
+   "w": 72,
+   "h": 34
+  },
+  "delay.variation.lamp": {
+   "cx": 704.5,
+   "cy": 237.0,
+   "w": 10,
+   "h": 11
+  },
+  "delay.variation": {
+   "cx": 747.0,
+   "cy": 237.0,
+   "w": 61,
+   "h": 9
+  },
+  "delay.filter.hp": {
+   "cx": 855.0,
+   "cy": 206.0,
+   "w": 11,
+   "h": 11
+  },
+  "delay.filter.lp": {
+   "cx": 855.0,
+   "cy": 229.5,
+   "w": 11,
+   "h": 10
+  },
+  "delay.filter.select": {
+   "cx": 855.5,
+   "cy": 266.0,
+   "w": 72,
+   "h": 35
+  },
+  "delay.pingpong.lamp": {
+   "cx": 907.0,
+   "cy": 273.0,
+   "w": 11,
+   "h": 11
+  },
+  "delay.pingpong": {
+   "cx": 850.0,
+   "cy": 295.0,
+   "w": 63,
+   "h": 9
+  },
+  "delay.analog.lamp": {
+   "cx": 591.0,
+   "cy": 345.0,
+   "w": 11,
+   "h": 11
+  },
+  "delay.analog": {
+   "cx": 626.5,
+   "cy": 345.0,
+   "w": 46,
+   "h": 9
+  },
+  "delay.on": {
+   "cx": 869.0,
+   "cy": 338.0,
+   "w": 71,
+   "h": 31
+  },
+  "delay.on.lamp": {
+   "cx": 817.5,
+   "cy": 342.5,
+   "w": 10,
+   "h": 10
+  },
+  "delay.tap.lamp": {
+   "cx": 591.0,
+   "cy": 272.0,
+   "w": 11,
+   "h": 11
+  },
+  "delay.mstclk.lamp": {
+   "cx": 591.0,
+   "cy": 221.5,
+   "w": 11,
+   "h": 10
+  },
+  "delay.global.lamp": {
+   "cx": 838.5,
+   "cy": 376.5,
+   "w": 10,
+   "h": 10
+  },
+  "comp.amount": {
+   "cx": 619.0,
+   "cy": 471.5,
+   "w": 59,
+   "h": 60
+  },
+  "comp.fast.lamp": {
+   "cx": 588.5,
+   "cy": 532.0,
+   "w": 10,
+   "h": 11
+  },
+  "comp.fast": {
+   "cx": 615.0,
+   "cy": 532.0,
+   "w": 27,
+   "h": 9
+  },
+  "comp.on.lamp": {
+   "cx": 570.5,
+   "cy": 589.5,
+   "w": 10,
+   "h": 10
+  },
+  "comp.on": {
+   "cx": 622.0,
+   "cy": 587.0,
+   "w": 71,
+   "h": 35
+  },
+  "comp.active.lamp": {
+   "cx": 576.5,
+   "cy": 417.0,
+   "w": 10,
+   "h": 11
+  },
+  "comp.global.lamp": {
+   "cx": 591.5,
+   "cy": 623.5,
+   "w": 10,
+   "h": 10
+  },
+  "reverb.mix": {
+   "cx": 745.5,
+   "cy": 579.5,
+   "w": 60,
+   "h": 60
+  },
+  "reverb.color.bright": {
+   "cx": 708.0,
+   "cy": 417.5,
+   "w": 11,
+   "h": 10
+  },
+  "reverb.color.dark": {
+   "cx": 708.0,
+   "cy": 441.0,
+   "w": 11,
+   "h": 11
+  },
+  "reverb.color.select": {
+   "cx": 739.0,
+   "cy": 478.0,
+   "w": 71,
+   "h": 35
+  },
+  "reverb.type.spring": {
+   "cx": 844.5,
+   "cy": 465.0,
+   "w": 6,
+   "h": 11
+  },
+  "reverb.type.booth": {
+   "cx": 844.5,
+   "cy": 441.0,
+   "w": 6,
+   "h": 11
+  },
+  "reverb.type.room": {
+   "cx": 844.5,
+   "cy": 417.0,
+   "w": 6,
+   "h": 11
+  },
+  "reverb.type.stage": {
+   "cx": 858.5,
+   "cy": 417.0,
+   "w": 6,
+   "h": 11
+  },
+  "reverb.type.hall": {
+   "cx": 859.0,
+   "cy": 441.0,
+   "w": 7,
+   "h": 11
+  },
+  "reverb.type.cath": {
+   "cx": 859.0,
+   "cy": 465.0,
+   "w": 7,
+   "h": 11
+  },
+  "reverb.type.select": {
+   "cx": 851.5,
+   "cy": 502.5,
+   "w": 72,
+   "h": 34
+  },
+  "reverb.variation.lamp": {
+   "cx": 903.5,
+   "cy": 509.5,
+   "w": 10,
+   "h": 10
+  },
+  "reverb.variation": {
+   "cx": 846.0,
+   "cy": 532.5,
+   "w": 81,
+   "h": 12
+  },
+  "reverb.on.lamp": {
+   "cx": 817.5,
+   "cy": 589.5,
+   "w": 10,
+   "h": 10
+  },
+  "reverb.on": {
+   "cx": 869.0,
+   "cy": 587.0,
+   "w": 71,
+   "h": 35
+  },
+  "reverb.global.lamp": {
+   "cx": 838.5,
+   "cy": 623.5,
+   "w": 10,
+   "h": 10
+  }
+ }
+}
