@@ -1,0 +1,94 @@
+  1 to scan, moving every parameter
+  Rhodes Anthology  [VST3, instrument, Rhodes]
+      published 3081  (unchanged after moving them)
+      Amp Type
+      Mic Type
+      Tuning
+      Timbre
+      Drive
+      Volume
+      EQ On/Off
+      EQ Low Gain
+      … 3073 more
+
+  1 to scan, moving every parameter
+  EP-1  [VST3, instrument, KORG]
+      published 4602  (unchanged after moving them)
+      Reserved
+      Reserved
+      Reserved
+      Reserved
+      Harmonic Sound Level
+      Harmonic Sound Decay
+      Harmonic Sound Release
+      Pitch Bend Range Up
+      … 4594 more
+
+  1 to scan, moving every parameter
+  SGX-2  [VST3, instrument, KORG]
+      published 3642  (unchanged after moving them)
+      Volume
+      Pan
+      Stereo Perspective
+      Octave
+      Transpose
+      Lid Position
+      Release Time
+      Velocity Bias
+      … 3634 more
+
+  1 to scan, moving every parameter
+  TRITON  [VST3, instrument, KORG]
+      published 2574  (unchanged after moving them)
+      Prog Master EQ Low Gain
+      Prog Master EQ Mid Gain
+      Prog Master EQ High Gain
+      Prog Master EQ Low Fc
+      Prog Master EQ Mid Fc
+      Prog Master EQ High Fc
+      Prog Master EQ Mid Q
+      Prog Arpeggiator Switch
+      … 2566 more
+
+  1 to scan, moving every parameter
+  NodalRed2x  [VST3, instrument, The Usual Suspects]
+      published 2443  (unchanged after moving them)
+      A O2Pitch
+      A O2PitchFine
+      A Mix
+      A Cutoff
+      A Resonance
+      A FilterEnvAmount
+      A PW
+      A FmDepth
+      … 2435 more
+
+  1 to scan, moving every parameter
+  uaudio_1176.vst3  — no plugin found in it
+
+              Timers:
+                       General@info
+                        Errors@warn
+                       Sockets@warn
+                 ServerSockets@warn
+                 ClientSockets@warn
+                         Mixer@info
+                        Engine@info
+                        Plugin@info
+                         Async@warn
+                      MIDISync@warn
+                          UAPW@info
+                          HBGF@info
+  1 to scan, moving every parameter
+  UADx Capitol Chambers  [VST3, effect, Universal Audio (UADx)]
+      published 2094  (unchanged after moving them)
+      Chambers
+      Microphones
+      Position
+      Predelay
+      Decay
+      Filter
+      Bass
+      Mid
+      … 2086 more
+

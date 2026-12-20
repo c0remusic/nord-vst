@@ -1,0 +1,198 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Nord plugin panel — v23</title>
+<style>
+  :root { --plate: #474d55; --ink: #eef1f4; --cap: #17191c; }
+  body { margin: 0; background: #1b1d20; display: grid; place-items: center;
+         min-height: 100vh; font-family: "Arial Narrow", Arial, sans-serif; }
+  .panel { position: relative; width: 432.4419999999999mm; height: 205.59999999999997mm;
+            background: var(--plate); }
+  .knob { position: absolute; border-radius: 50%; background: #202329;
+           box-shadow: 0 0.4mm 0.6mm rgba(0,0,0,.55); }
+  .cap { position: absolute; border-radius: 0.8mm; background: var(--cap);
+          box-shadow: 0 0.3mm 0.5mm rgba(0,0,0,.5); }
+  .cap.light { background: #b9bcc0; }
+  .cap.red { background: #a44135; }
+  .lamp { position: absolute; border-radius: 50%; background: #3d2a2c; }
+  .display { position: absolute; background: #0d1013; border-radius: 0.6mm; }
+  .legend { position: absolute; color: var(--ink); font-size: 2.9mm;
+             line-height: 1; letter-spacing: 0.06em; white-space: nowrap; }
+  .legend.centred { transform: translateX(-50%); }
+  .heading { position: absolute; color: var(--ink); font-weight: 700;
+              font-size: 3.915mm; letter-spacing: 0.10em; }
+</style>
+<div class="panel">
+  <div class="heading" style="left:9.0mm;top:9.0mm">PROGRAM</div>
+  <div class="display" style="left:46.0mm;top:23.0mm;width:74.0mm;height:16.0mm" id="program.display"></div>
+  <div class="cap black" style="left:21.0mm;top:41.5mm;width:24.0mm;height:13.0mm" id="program.prev"></div>
+  <div class="legend centred" style="left:33.0mm;top:55.5mm">PAGE</div>
+  <div class="cap black" style="left:46.5mm;top:41.5mm;width:24.0mm;height:13.0mm" id="program.next"></div>
+  <div class="cap black" style="left:72.0mm;top:41.5mm;width:24.0mm;height:13.0mm" id="program.list"></div>
+  <div class="legend centred" style="left:84.0mm;top:55.5mm">LIST</div>
+  <div class="cap red" style="left:21.0mm;top:60.64mm;width:24.0mm;height:13.0mm" id="program.store"></div>
+  <div class="legend centred" style="left:33.0mm;top:74.64mm">STORE</div>
+  <div class="cap light" style="left:46.5mm;top:60.64mm;width:24.0mm;height:13.0mm" id="program.store_as"></div>
+  <div class="legend centred" style="left:58.5mm;top:74.64mm">STORE AS</div>
+  <div class="heading" style="left:93.0mm;top:9.0mm">LAYER</div>
+  <div class="lamp" style="left:94.6mm;top:16.6mm;width:3.2mm;height:3.2mm" id="layer.a"></div>
+  <div class="legend" style="left:94.6mm;top:19.700000000000003mm">A</div>
+  <div class="lamp" style="left:94.6mm;top:22.400000000000002mm;width:3.2mm;height:3.2mm" id="layer.b"></div>
+  <div class="legend" style="left:94.6mm;top:25.500000000000004mm">B</div>
+  <div class="cap black" style="left:105.0mm;top:35.1mm;width:24.0mm;height:13.0mm" id="layer.select"></div>
+  <div class="legend centred" style="left:117.0mm;top:49.1mm">LAYER</div>
+  <div class="knob" style="left:109.998mm;top:14.999999999999998mm;width:17.3mm;height:17.3mm" id="mixer.a"></div>
+  <div class="legend" style="left:118.64800000000001mm;top:33.8mm">LAYER A</div>
+  <div class="knob" style="left:136.298mm;top:14.999999999999998mm;width:17.3mm;height:17.3mm" id="mixer.b"></div>
+  <div class="legend" style="left:144.948mm;top:33.8mm">LAYER B</div>
+  <div class="heading" style="left:162.598mm;top:9.0mm">MASTER</div>
+  <div class="knob" style="left:162.598mm;top:15.0mm;width:24.4mm;height:24.4mm" id="master.level"></div>
+  <div class="legend" style="left:174.798mm;top:40.9mm">MASTER LEVEL</div>
+  <div class="heading" style="left:9.0mm;top:86.78mm">ENGINE</div>
+  <div class="lamp" style="left:10.6mm;top:94.38mm;width:3.2mm;height:3.2mm" id="engine.type.piano"></div>
+  <div class="legend" style="left:10.6mm;top:97.47999999999999mm">PIANO</div>
+  <div class="lamp" style="left:10.6mm;top:100.17999999999999mm;width:3.2mm;height:3.2mm" id="engine.type.sample"></div>
+  <div class="legend" style="left:10.6mm;top:103.27999999999999mm">SAMPLE</div>
+  <div class="cap black" style="left:21.0mm;top:111.27999999999999mm;width:24.0mm;height:13.0mm" id="engine.type.select"></div>
+  <div class="legend centred" style="left:33.0mm;top:125.27999999999999mm">ENGINE</div>
+  <div class="cap black" style="left:53.0mm;top:99.28mm;width:24.0mm;height:13.0mm" id="engine.sound"></div>
+  <div class="legend centred" style="left:65.0mm;top:113.28mm">SOUND</div>
+  <div class="cap black" style="left:53.0mm;top:118.42mm;width:24.0mm;height:13.0mm" id="engine.octave.down"></div>
+  <div class="legend centred" style="left:65.0mm;top:132.42000000000002mm">OCTAVE</div>
+  <div class="cap black" style="left:78.5mm;top:118.42mm;width:24.0mm;height:13.0mm" id="engine.octave.up"></div>
+  <div class="heading" style="left:99.5mm;top:86.78mm">PIANO</div>
+  <div class="lamp" style="left:101.1mm;top:94.38mm;width:3.2mm;height:3.2mm" id="piano.type.grand"></div>
+  <div class="legend" style="left:101.1mm;top:97.47999999999999mm">GRAND</div>
+  <div class="lamp" style="left:101.1mm;top:100.17999999999999mm;width:3.2mm;height:3.2mm" id="piano.type.upright"></div>
+  <div class="legend" style="left:101.1mm;top:103.27999999999999mm">UPRIGHT</div>
+  <div class="lamp" style="left:101.1mm;top:105.97999999999999mm;width:3.2mm;height:3.2mm" id="piano.type.ep"></div>
+  <div class="legend" style="left:101.1mm;top:109.07999999999998mm">EP</div>
+  <div class="lamp" style="left:101.1mm;top:111.78mm;width:3.2mm;height:3.2mm" id="piano.type.clav"></div>
+  <div class="legend" style="left:101.1mm;top:114.88mm">CLAV</div>
+  <div class="cap black" style="left:111.5mm;top:122.88mm;width:24.0mm;height:13.0mm" id="piano.type.select"></div>
+  <div class="legend centred" style="left:123.5mm;top:136.88mm">TYPE</div>
+  <div class="lamp" style="left:124.886mm;top:94.38mm;width:3.2mm;height:3.2mm" id="piano.dynamics.1"></div>
+  <div class="legend" style="left:124.886mm;top:97.47999999999999mm">1</div>
+  <div class="lamp" style="left:124.886mm;top:100.17999999999999mm;width:3.2mm;height:3.2mm" id="piano.dynamics.2"></div>
+  <div class="legend" style="left:124.886mm;top:103.27999999999999mm">2</div>
+  <div class="lamp" style="left:124.886mm;top:105.97999999999999mm;width:3.2mm;height:3.2mm" id="piano.dynamics.3"></div>
+  <div class="legend" style="left:124.886mm;top:109.07999999999998mm">3</div>
+  <div class="cap black" style="left:135.286mm;top:117.07999999999998mm;width:24.0mm;height:13.0mm" id="piano.dynamics.select"></div>
+  <div class="legend centred" style="left:147.286mm;top:131.07999999999998mm">DYN</div>
+  <div class="lamp" style="left:141.286mm;top:94.38mm;width:3.2mm;height:3.2mm" id="piano.timbre.soft"></div>
+  <div class="legend" style="left:141.286mm;top:97.47999999999999mm">SOFT</div>
+  <div class="lamp" style="left:141.286mm;top:100.17999999999999mm;width:3.2mm;height:3.2mm" id="piano.timbre.mid"></div>
+  <div class="legend" style="left:141.286mm;top:103.27999999999999mm">MID</div>
+  <div class="lamp" style="left:141.286mm;top:105.97999999999999mm;width:3.2mm;height:3.2mm" id="piano.timbre.bright"></div>
+  <div class="legend" style="left:141.286mm;top:109.07999999999998mm">BRIGHT</div>
+  <div class="cap black" style="left:151.686mm;top:117.07999999999998mm;width:24.0mm;height:13.0mm" id="piano.timbre.select"></div>
+  <div class="legend centred" style="left:163.686mm;top:131.07999999999998mm">TIMBRE</div>
+  <div class="cap black" style="left:175.274mm;top:99.28mm;width:24.0mm;height:13.0mm" id="piano.string_res"></div>
+  <div class="legend centred" style="left:187.274mm;top:113.28mm">STRING RES</div>
+  <div class="cap black" style="left:175.274mm;top:118.42mm;width:24.0mm;height:13.0mm" id="piano.soft_release"></div>
+  <div class="legend centred" style="left:187.274mm;top:132.42000000000002mm">SOFT REL</div>
+  <div class="heading" style="left:196.274mm;top:86.78mm">SAMPLE SYNTH</div>
+  <div class="knob" style="left:196.274mm;top:92.78mm;width:17.3mm;height:17.3mm" id="sample.attack"></div>
+  <div class="legend" style="left:204.924mm;top:111.58000000000001mm">ATTACK</div>
+  <div class="knob" style="left:222.574mm;top:92.78mm;width:17.3mm;height:17.3mm" id="sample.decay"></div>
+  <div class="legend" style="left:231.22400000000002mm;top:111.58000000000001mm">DECAY / REL</div>
+  <div class="knob" style="left:248.874mm;top:92.78mm;width:17.3mm;height:17.3mm" id="sample.filter"></div>
+  <div class="legend" style="left:257.524mm;top:111.58000000000001mm">FILTER</div>
+  <div class="cap black" style="left:287.174mm;top:101.28mm;width:24.0mm;height:13.0mm" id="sample.sustain"></div>
+  <div class="legend centred" style="left:299.174mm;top:115.28mm">SUSTAIN</div>
+  <div class="heading" style="left:9.0mm;top:149.01999999999998mm">EFFECT 1</div>
+  <div class="knob" style="left:8.999999999999998mm;top:155.01999999999998mm;width:17.3mm;height:17.3mm" id="fx1.rate"></div>
+  <div class="legend" style="left:17.65mm;top:173.82mm">RATE</div>
+  <div class="lamp" style="left:35.3mm;top:156.61999999999998mm;width:3.2mm;height:3.2mm" id="fx1.type.trem1"></div>
+  <div class="legend" style="left:35.3mm;top:159.71999999999997mm">TREM1</div>
+  <div class="lamp" style="left:35.3mm;top:162.42mm;width:3.2mm;height:3.2mm" id="fx1.type.trem2"></div>
+  <div class="legend" style="left:35.3mm;top:165.51999999999998mm">TREM2</div>
+  <div class="lamp" style="left:35.3mm;top:168.21999999999997mm;width:3.2mm;height:3.2mm" id="fx1.type.pan1"></div>
+  <div class="legend" style="left:35.3mm;top:171.31999999999996mm">PAN1</div>
+  <div class="lamp" style="left:53.489999999999995mm;top:156.61999999999998mm;width:3.2mm;height:3.2mm" id="fx1.type.pan2"></div>
+  <div class="legend" style="left:53.489999999999995mm;top:159.71999999999997mm">PAN2</div>
+  <div class="lamp" style="left:53.489999999999995mm;top:162.42mm;width:3.2mm;height:3.2mm" id="fx1.type.wah"></div>
+  <div class="legend" style="left:53.489999999999995mm;top:165.51999999999998mm">WAH</div>
+  <div class="lamp" style="left:53.489999999999995mm;top:168.21999999999997mm;width:3.2mm;height:3.2mm" id="fx1.type.rm"></div>
+  <div class="legend" style="left:53.489999999999995mm;top:171.31999999999996mm">RM</div>
+  <div class="cap black" style="left:45.699999999999996mm;top:179.31999999999996mm;width:24.0mm;height:13.0mm" id="fx1.type.select"></div>
+  <div class="legend centred" style="left:57.699999999999996mm;top:193.31999999999996mm">TYPE</div>
+  <div class="cap black" style="left:21.0mm;top:185.45999999999998mm;width:24.0mm;height:13.0mm" id="fx1.on"></div>
+  <div class="legend centred" style="left:33.0mm;top:199.45999999999998mm">ON</div>
+  <div class="heading" style="left:74.88199999999999mm;top:149.01999999999998mm">EFFECT 2</div>
+  <div class="knob" style="left:74.88199999999999mm;top:155.01999999999998mm;width:17.3mm;height:17.3mm" id="fx2.rate"></div>
+  <div class="legend" style="left:83.532mm;top:173.82mm">RATE</div>
+  <div class="lamp" style="left:101.18199999999999mm;top:156.61999999999998mm;width:3.2mm;height:3.2mm" id="fx2.type.flang"></div>
+  <div class="legend" style="left:101.18199999999999mm;top:159.71999999999997mm">FLANG</div>
+  <div class="lamp" style="left:101.18199999999999mm;top:162.42mm;width:3.2mm;height:3.2mm" id="fx2.type.phas1"></div>
+  <div class="legend" style="left:101.18199999999999mm;top:165.51999999999998mm">PHAS1</div>
+  <div class="lamp" style="left:101.18199999999999mm;top:168.21999999999997mm;width:3.2mm;height:3.2mm" id="fx2.type.phas2"></div>
+  <div class="legend" style="left:101.18199999999999mm;top:171.31999999999996mm">PHAS2</div>
+  <div class="lamp" style="left:119.37199999999999mm;top:156.61999999999998mm;width:3.2mm;height:3.2mm" id="fx2.type.chor1"></div>
+  <div class="legend" style="left:119.37199999999999mm;top:159.71999999999997mm">CHOR1</div>
+  <div class="lamp" style="left:119.37199999999999mm;top:162.42mm;width:3.2mm;height:3.2mm" id="fx2.type.chor2"></div>
+  <div class="legend" style="left:119.37199999999999mm;top:165.51999999999998mm">CHOR2</div>
+  <div class="lamp" style="left:119.37199999999999mm;top:168.21999999999997mm;width:3.2mm;height:3.2mm" id="fx2.type.vibe"></div>
+  <div class="legend" style="left:119.37199999999999mm;top:171.31999999999996mm">VIBE</div>
+  <div class="cap black" style="left:111.582mm;top:179.31999999999996mm;width:24.0mm;height:13.0mm" id="fx2.type.select"></div>
+  <div class="legend centred" style="left:123.582mm;top:193.31999999999996mm">TYPE</div>
+  <div class="cap black" style="left:86.88199999999999mm;top:185.45999999999998mm;width:24.0mm;height:13.0mm" id="fx2.on"></div>
+  <div class="legend centred" style="left:98.88199999999999mm;top:199.45999999999998mm">ON</div>
+  <div class="heading" style="left:142.56199999999998mm;top:149.01999999999998mm">SPKR / COMP</div>
+  <div class="knob" style="left:142.56199999999998mm;top:155.01999999999998mm;width:17.3mm;height:17.3mm" id="amp.rate"></div>
+  <div class="legend" style="left:151.212mm;top:173.82mm">DRIVE</div>
+  <div class="lamp" style="left:168.862mm;top:156.61999999999998mm;width:3.2mm;height:3.2mm" id="amp.type.twin"></div>
+  <div class="legend" style="left:168.862mm;top:159.71999999999997mm">TWIN</div>
+  <div class="lamp" style="left:168.862mm;top:162.42mm;width:3.2mm;height:3.2mm" id="amp.type.jc"></div>
+  <div class="legend" style="left:168.862mm;top:165.51999999999998mm">JC</div>
+  <div class="lamp" style="left:187.052mm;top:156.61999999999998mm;width:3.2mm;height:3.2mm" id="amp.type.small"></div>
+  <div class="legend" style="left:187.052mm;top:159.71999999999997mm">SMALL</div>
+  <div class="lamp" style="left:187.052mm;top:162.42mm;width:3.2mm;height:3.2mm" id="amp.type.comp"></div>
+  <div class="legend" style="left:187.052mm;top:165.51999999999998mm">COMP</div>
+  <div class="cap black" style="left:179.262mm;top:173.51999999999998mm;width:24.0mm;height:13.0mm" id="amp.type.select"></div>
+  <div class="legend centred" style="left:191.262mm;top:187.51999999999998mm">TYPE</div>
+  <div class="cap black" style="left:154.56199999999998mm;top:185.45999999999998mm;width:24.0mm;height:13.0mm" id="amp.on"></div>
+  <div class="legend centred" style="left:166.56199999999998mm;top:199.45999999999998mm">ON</div>
+  <div class="heading" style="left:210.242mm;top:149.01999999999998mm">DELAY</div>
+  <div class="knob" style="left:210.242mm;top:155.01999999999998mm;width:17.3mm;height:17.3mm" id="delay.mix"></div>
+  <div class="legend" style="left:218.892mm;top:173.82mm">DRY / WET</div>
+  <div class="lamp" style="left:236.542mm;top:156.61999999999998mm;width:3.2mm;height:3.2mm" id="delay.feedback.1"></div>
+  <div class="legend" style="left:236.542mm;top:159.71999999999997mm">1</div>
+  <div class="lamp" style="left:236.542mm;top:162.42mm;width:3.2mm;height:3.2mm" id="delay.feedback.2"></div>
+  <div class="legend" style="left:236.542mm;top:165.51999999999998mm">2</div>
+  <div class="lamp" style="left:236.542mm;top:168.21999999999997mm;width:3.2mm;height:3.2mm" id="delay.feedback.3"></div>
+  <div class="legend" style="left:236.542mm;top:171.31999999999996mm">3</div>
+  <div class="lamp" style="left:236.542mm;top:174.01999999999998mm;width:3.2mm;height:3.2mm" id="delay.feedback.4"></div>
+  <div class="legend" style="left:236.542mm;top:177.11999999999998mm">4</div>
+  <div class="cap black" style="left:246.942mm;top:185.11999999999998mm;width:24.0mm;height:13.0mm" id="delay.feedback.select"></div>
+  <div class="legend centred" style="left:258.942mm;top:199.11999999999998mm">FEEDBACK</div>
+  <div class="cap black" style="left:222.242mm;top:185.45999999999998mm;width:24.0mm;height:13.0mm" id="delay.on"></div>
+  <div class="legend centred" style="left:234.242mm;top:199.45999999999998mm">ON</div>
+  <div class="cap black" style="left:247.742mm;top:185.45999999999998mm;width:24.0mm;height:13.0mm" id="delay.tap"></div>
+  <div class="legend centred" style="left:259.74199999999996mm;top:199.45999999999998mm">TAP</div>
+  <div class="heading" style="left:268.74199999999996mm;top:149.01999999999998mm">EQUALIZER</div>
+  <div class="knob" style="left:268.74199999999996mm;top:155.01999999999998mm;width:17.3mm;height:17.3mm" id="eq.bass"></div>
+  <div class="legend" style="left:277.39199999999994mm;top:173.82mm">BASS</div>
+  <div class="knob" style="left:295.042mm;top:155.01999999999998mm;width:17.3mm;height:17.3mm" id="eq.freq"></div>
+  <div class="legend" style="left:303.69199999999995mm;top:173.82mm">FREQ</div>
+  <div class="knob" style="left:321.342mm;top:155.01999999999998mm;width:17.3mm;height:17.3mm" id="eq.gain"></div>
+  <div class="legend" style="left:329.99199999999996mm;top:173.82mm">GAIN</div>
+  <div class="knob" style="left:347.64199999999994mm;top:155.01999999999998mm;width:17.3mm;height:17.3mm" id="eq.treble"></div>
+  <div class="legend" style="left:356.2919999999999mm;top:173.82mm">TREBLE</div>
+  <div class="cap black" style="left:280.74199999999996mm;top:185.45999999999998mm;width:24.0mm;height:13.0mm" id="eq.on"></div>
+  <div class="legend centred" style="left:292.74199999999996mm;top:199.45999999999998mm">ON</div>
+  <div class="heading" style="left:373.9419999999999mm;top:149.01999999999998mm">REVERB</div>
+  <div class="knob" style="left:373.9419999999999mm;top:155.01999999999998mm;width:17.3mm;height:17.3mm" id="reverb.mix"></div>
+  <div class="legend" style="left:382.59199999999987mm;top:173.82mm">DRY / WET</div>
+  <div class="lamp" style="left:400.2419999999999mm;top:156.61999999999998mm;width:3.2mm;height:3.2mm" id="reverb.type.room"></div>
+  <div class="legend" style="left:400.2419999999999mm;top:159.71999999999997mm">ROOM</div>
+  <div class="lamp" style="left:400.2419999999999mm;top:162.42mm;width:3.2mm;height:3.2mm" id="reverb.type.stage"></div>
+  <div class="legend" style="left:400.2419999999999mm;top:165.51999999999998mm">STAGE</div>
+  <div class="lamp" style="left:400.2419999999999mm;top:168.21999999999997mm;width:3.2mm;height:3.2mm" id="reverb.type.hall"></div>
+  <div class="legend" style="left:400.2419999999999mm;top:171.31999999999996mm">HALL</div>
+  <div class="cap black" style="left:410.6419999999999mm;top:179.31999999999996mm;width:24.0mm;height:13.0mm" id="reverb.type.select"></div>
+  <div class="legend centred" style="left:422.6419999999999mm;top:193.31999999999996mm">TYPE</div>
+  <div class="cap black" style="left:385.9419999999999mm;top:185.45999999999998mm;width:24.0mm;height:13.0mm" id="reverb.on"></div>
+  <div class="legend centred" style="left:397.9419999999999mm;top:199.45999999999998mm">ON</div>
+  <div class="cap black" style="left:411.4419999999999mm;top:185.45999999999998mm;width:24.0mm;height:13.0mm" id="reverb.bright"></div>
+  <div class="legend centred" style="left:423.4419999999999mm;top:199.45999999999998mm">BRIGHT</div>
+</div>
