@@ -33,6 +33,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <unordered_map>
 #include <vector>
@@ -52,13 +53,16 @@ public:
     void resized() override;
     // **The rack is played with the mouse** (RackGesture.h decides what each part
     // does): a knob, a fader or a display dial drags up and down, Shift for fine,
-    // a double click returning it to its default; a button presses; a lamp of a
-    // Shift function and an arrow of a selector click.
+    // a double click returning it to its default, or turns with the wheel; a button
+    // presses; a lamp of a Shift function and an arrow of a selector click.
     void mouseMove(const juce::MouseEvent&) override;
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
     void mouseDoubleClick(const juce::MouseEvent&) override;
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    /** A no-entry sign over a part whose function is not built. */
+    juce::MouseCursor getMouseCursor() override;
 
     // **Temporary: the Standalone plays from the computer keyboard**, laid out
     // for AZERTY on Ableton's pattern: Q S D F G H J K L M the white keys from
@@ -124,6 +128,7 @@ public:
         juce::String text;
         juce::Rectangle<int> part;
         bool above = false;
+        bool unbuilt = false;   // its function is not built (HoverText.h)
     };
     [[nodiscard]] Hover hoverAt(juce::Point<float>) const;
     /** The part under the mouse's, which hoverTip_ asks for. */
@@ -200,6 +205,10 @@ private:
     std::unique_ptr<juce::FileChooser> folderChooser_;
     static Page pageNamed(std::string_view);
     void showPage(Page);
+    std::string_view section_;   // Focus::section while FOLLOW FOCUS is off
+    bool followShown_;           // FOLLOW FOCUS, as last seen: any instance's key turns it
+    /** Whether FOLLOW FOCUS was turned since; `section_` is then FX FOCUS's. */
+    bool takeFollow();
     /** MASTER CLOCK (patch-nav ticket 21): TAP/SET opens it, and taps the tempo. `clockShown_`: what the
         page last showed of the clock. */
     nordvst::fx::TapTempo taps_;
@@ -207,6 +216,9 @@ private:
     juce::String pianoShown_;   // the piano PIANO SELECT's arrow was last of
     void pressTapSet();
     void tapTempo();
+    /** DELAY's TAP/SET (manual p. 50), a run of taps of its own: the TEMPO of the effects shown. */
+    nordvst::fx::TapTempo delayTaps_;
+    void tapDelay();
     void clockDown(juce::Point<float> at);
     /** `steps` bpm on; nothing under the host's tempo. */
     void stepTempo(int steps);
@@ -328,6 +340,8 @@ private:
     void showList(std::optional<Walk> list);
     /** Takes hold of parameter `id`, which the mouse then drags. */
     void grab(const juce::String& id);
+    /** Puts `knob` at `value` (0 to 1) in a gesture of its own, and says it on the display. */
+    void turnTo(juce::RangedAudioParameter& knob, float value);
     /** What the open list shows: indexes into walked(walk()), in sort_'s order. A program's list is
         its source's (as PAGE and BANK move), so an address is there once. Kept until the list, the
         sort, the source or the files' categories change: the display asks every frame. */
@@ -466,6 +480,9 @@ private:
     juce::RangedAudioParameter* pressedKnob_ = nullptr;
     nordvst::rack::Command stepping_ = nordvst::rack::Command::none;   // a stepping encoder being dragged
     int stepped_ = 0;                  // steps already taken in this drag
+    std::string wheeled_;              // what the wheel last turned, and the part of an option a list there has yet to take
+    float options_ = 0.0f;
+    juce::MouseCursor noEntry_;        // getMouseCursor()'s sign
     const nordvst::rack::ButtonPart* pressed_ = nullptr;
     const nordvst::rack::LampPart* pressedLamp_ = nullptr;
     juce::uint32 pressedAt_ = 0;   // when either went down, for rack::hold()

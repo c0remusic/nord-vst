@@ -67,6 +67,19 @@ void size(NordVstEditor& editor) {
     editor.setSize(kWidth, int(float(kWidth) * nordvst::rack::kRackHeight / nordvst::rack::kRackWidth));
 }
 
+// Every parameter's value, 0 to 1.
+std::vector<float> valuesOf(const NordVstProcessor& processor) {
+    std::vector<float> all;
+    for (const auto* p : processor.getParameters()) all.push_back(p->getValue());
+    return all;
+}
+
+// The rack's MOD 1 RATE knob.
+const nordvst::rack::Knob& mod1Rate() {
+    return *std::find_if(std::begin(nordvst::rack::kKnobs), std::end(nordvst::rack::kKnobs),
+                         [](const auto& x) { return x.param != nullptr && std::string_view(x.param) == "mod1.rate"; });
+}
+
 // The centre of the rack's `action` key in such an editor; none when the rack has no such key.
 std::optional<juce::Point<float>> keyCentre(nordvst::rack::Button action) {
     const float s = float(kWidth) / nordvst::rack::kRackWidth;
@@ -84,8 +97,8 @@ std::optional<juce::Point<float>> bankArrow(int direction) {
 }
 
 // A click (press and release) at `at`.
-void click(juce::Component& on, juce::Point<float> at) {
-    const auto e = press(on, at);
+void click(juce::Component& on, juce::Point<float> at, juce::ModifierKeys keys = {}) {
+    const auto e = press(on, at, keys);
     on.mouseDown(e);
     on.mouseUp(e);
 }
@@ -185,8 +198,7 @@ void layersShown() {
     // and an edit there is its alone; apart, as a knob turned writes on the display
     for (std::size_t l = 0; l < layers.size(); ++l) {
         click(editor, keyOf(layers[l] + "on"));
-        const auto& rate = *std::find_if(std::begin(nordvst::rack::kKnobs), std::end(nordvst::rack::kKnobs),
-                                         [](const auto& x) { return x.param != nullptr && std::string_view(x.param) == "mod1.rate"; });
+        const auto& rate = mod1Rate();
         std::array<float, 5> before, after;
         const auto read = [&](std::array<float, 5>& to) {
             for (std::size_t i = 0; i < layers.size(); ++i) to[i] = own->state().getRawParameterValue(layers[i] + "mod1.rate")->load();
@@ -219,10 +231,8 @@ void doubleClickResets() {
     NordVstProcessor processor;
     NordVstEditor editor(processor);
     size(editor);
-    const auto& rate = *std::find_if(std::begin(nordvst::rack::kKnobs), std::end(nordvst::rack::kKnobs),
-                                     [](const auto& x) { return x.param != nullptr && std::string_view(x.param) == "mod1.rate"; });
-    std::vector<float> before;
-    for (auto* p : processor.getParameters()) before.push_back(p->getValue());
+    const auto& rate = mod1Rate();
+    const auto before = valuesOf(processor);
     turnUp(editor, rate);
     std::vector<juce::AudioProcessorParameter*> moved;
     for (std::size_t i = 0; i < before.size(); ++i)
@@ -240,6 +250,95 @@ void doubleClickResets() {
     check(moved.empty() || moved[0]->getValue() == turned, "a double-click off the knobs leaves the last one turned");
 }
 
+// What a host hears of the parameters: a gesture's begin, its changes, its end.
+struct HostEar : juce::AudioProcessorListener {
+    std::string heard;
+    void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override { heard += 'c'; }
+    void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
+    void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*, int) override { heard += 'b'; }
+    void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, int) override { heard += 'e'; }
+};
+
+// The wheel on a knob, a fader and a list: a notch is four of the firmware's 127 steps, one with Shift, an
+// option of a list, or as far on a long one; a fader keeps turning once its cap has left the mouse; off the parts, and on PROGRAM
+// (a notch there would open a program over the edits), nothing moves.
+void wheelTurns() {
+    namespace rack = nordvst::rack;
+    NordVstProcessor processor;
+    NordVstEditor editor(processor);
+    size(editor);
+    const float k = float(editor.getWidth()) / rack::kRackWidth;
+    const auto turn = [&](float x, float y, float notches, juce::ModifierKeys keys = {}) {
+        editor.mouseWheelMove(press(editor, {x * k, y * k}, keys), {0.0f, notches * 0.234375f, false, false, false});
+    };
+    const auto heard = [&](float x, float y, float notches) {   // by the host
+        HostEar host;
+        processor.addListener(&host);
+        turn(x, y, notches);
+        processor.removeListener(&host);
+        return host.heard;
+    };
+    const auto value = [&](const char* id) { return processor.state().getParameter(id)->getValue(); };
+    const auto near = [](float a, float b) { return std::abs(a - b) < 1e-4f; };
+
+    const auto& rate = mod1Rate();
+    const auto before = valuesOf(processor);
+    const auto gesture = heard(rate.x, rate.y, 1.0f);
+    check(gesture == "bce", "the host hears a notch as a gesture: " + gesture);
+    const auto once = valuesOf(processor);
+    std::size_t at = 0;
+    int moved = 0;
+    for (std::size_t i = 0; i < before.size(); ++i)
+        if (once[i] != before[i]) at = i, ++moved;
+    check(moved == 1 && near(once[at] - before[at], 4.0f / 127), "a notch up turns the knob four steps, and it alone");
+    turn(rate.x, rate.y, -1.0f, juce::ModifierKeys::shiftModifier);
+    check(near(once[at] - valuesOf(processor)[at], 1.0f / 127), "with Shift a notch down turns it back one");
+
+    const auto& fader = rack::kFaders[0];
+    processor.state().getParameter(fader.param)->setValueNotifyingHost(0.0f);
+    for (int i = 0; i < 40; ++i) turn(fader.x, fader.bottom, 1.0f);
+    check(value(fader.param) == 1.0f, "a fader goes end to end with the mouse still, and stops there");
+
+    // every knob, and the display's dials on each of their pages: a list goes by whole options
+    int lists = 0, longs = 0;
+    const auto listed = [&](float x, float y) {
+        const auto raw = [&](std::string_view id) { return processor.state().getRawParameterValue(juce::String(id.data(), id.size()))->load(); };
+        const auto id = rack::wheeled(x, y, raw, nordvst::panel::Focus("synth"));
+        const auto* spec = nordvst::panel::parameter(id);
+        if (spec == nullptr || spec->optionCount < 2) return turn(x, y, 1.0f);
+        ++lists;
+        processor.state().getParameter(id)->setValueNotifyingHost(0.0f);
+        if (spec->optionCount == 129) {   // SUSTAIN: 0 to 127 under its OFF
+            ++longs;
+            turn(x, y, 1.0f);
+            check(raw(id) == 4.0f, id + ": a notch is four options of a long list");
+            turn(x, y, -1.0f, juce::ModifierKeys::shiftModifier);
+            check(raw(id) == 3.0f, id + ": and one with Shift");
+            return;
+        }
+        if (spec->optionCount > 64) return;
+        turn(x, y, 0.5f);
+        check(raw(id) == 0.0f, id + ": half a notch waits");
+        const auto gesture = heard(x, y, 0.5f);
+        check(raw(id) == 1.0f, id + ": a notch is an option");
+        check(gesture == "bce", id + ": in a gesture: " + gesture);
+    };
+    for (const auto& x : rack::kKnobs) listed(x.x, x.y);
+    for (const auto& c : nordvst::panel::kDialContexts) {
+        for (const auto& other : nordvst::panel::kDialContexts) processor.state().getParameter(other.cap)->setValueNotifyingHost(&other == &c ? 1.0f : 0.0f);
+        for (const auto& e : rack::kEncoders)
+            if (e.kind == rack::Encoder::dial) listed(e.x, e.y);
+    }
+    check(lists > longs && longs > 0, "a list among them, and a long one");
+    std::cout << "  the wheel: " << lists << " lists" << std::endl;
+
+    const auto still = valuesOf(processor);
+    turn(2.0f, 2.0f, 3.0f);
+    for (const auto& e : rack::kEncoders)
+        if (e.kind != rack::Encoder::dial) turn(e.x, e.y, 3.0f);
+    check(valuesOf(processor) == still && !processor.opening(), "off the parts, and on the dials that open a sound, nothing moves");
+}
+
 }  // namespace
 
 int main() {
@@ -247,6 +346,7 @@ int main() {
     juce::ScopedJuceInitialiser_GUI gui;
     layersShown();   // needs no program
     doubleClickResets();
+    wheelTurns();
     const TempFolder temp("nordvst_editor_steps");
     const juce::File patches(temp.path.wstring().c_str());
 
@@ -308,7 +408,7 @@ int main() {
         editor.setSize(width, int(float(width) * rack::kRackHeight / rack::kRackWidth));
         auto& state = processor.state();
         const auto chooseB = [&] {
-            for (const auto& e : nordvst::places::choose(kSynthB)) state.getParameter(e.param)->setValueNotifyingHost(state.getParameter(e.param)->convertTo0to1(e.raw));
+            for (const auto& e : nordvst::places::choose(kSynthB, "synth")) state.getParameter(e.param)->setValueNotifyingHost(state.getParameter(e.param)->convertTo0to1(e.raw));
         };
         chooseB();   // so the row under the title is not inverted, and its light is no arrow's
         const auto m = editor.menuParts();
@@ -1178,6 +1278,48 @@ int main() {
             if (e.kind == rack::Encoder::programStep) turnUp(editor, e);
         check(tempo() == before + 1.0f && !processor.opening() && processor.programFile() == program, "the PROGRAM dial: the tempo a bpm up");
         click(editor, editor.menuParts().list.getCentre());
+        // DELAY's TAP/SET (manual p. 50): the TEMPO of the effects shown, from the fourth tap on, at the taps' time;
+        // the Master Clock stays, and Shift flips ANALOG
+        {
+            const auto of = [&](const char* id) { return processor.state().getRawParameterValue(id)->load(); };
+            const auto turn = [&](const char* id, float to) { processor.state().getParameter(id)->setValueNotifyingHost(to); };
+            const float section = of("fx.focus"), layer = of("synth.fx.focus"), clock = tempo();
+            turn("fx.focus", 1.0f), turn("synth.fx.focus", 0.5f);   // SYNTH B's
+            for (const char* id : {"synth.a.delay.tempo", "synth.b.delay.tempo"}) turn(id, 0.25f);
+            const auto key = *keyCentre(rack::Button::tap);
+            const auto now = [] { return juce::Time::getMillisecondCounterHiRes(); };
+            const double first = now();
+            for (int i = 0; i < 3; ++i) click(editor, key), juce::Thread::sleep(250);
+            check(of("synth.b.delay.tempo") == 0.25f, "DELAY's TAP/SET, three taps: nothing");
+            const double before = now();
+            click(editor, key);
+            const double after = now();
+            const double shown = nordvst::fx::delay_law::index(int(std::lround(of("synth.b.delay.tempo") * float(nordvst::fx::delay_law::kMaxRate))));
+            check(shown >= (before - first) / 3 - 2.0 && shown <= (after - first) / 3 + 2.0, "the fourth: the time between them, " + std::to_string(shown) + " ms");
+            check(of("synth.a.delay.tempo") == 0.25f && tempo() == clock && of("synth.b.delay.analog") < 0.5f, "layer A's, the clock and ANALOG as they were");
+            click(editor, key, juce::ModifierKeys::shiftModifier);
+            check(of("synth.b.delay.analog") > 0.5f, "Shift + TAP/SET: ANALOG");
+            turn("synth.b.delay.analog", 0.0f), turn("fx.focus", section), turn("synth.fx.focus", layer / 2.0f);
+        }
+        // FOLLOW FOCUS: its key turns it off for every instance, a layer chosen then leaves the effects shown, and the
+        // MENU display's row still goes to it; on again, they join it
+        {
+            const auto of = [&](const char* id) { return int(processor.state().getRawParameterValue(id)->load() + 0.5f); };
+            const auto key = *keyCentre(rack::Button::follow);
+            const auto row = [&](bool piano, int layer) { return editor.menuParts().places[std::size_t(nordvst::places::index(piano, layer))]; };
+            click(editor, row(true, 0).row.getCentre());
+            check(of("fx.focus") == 0 && !row(true, 0).on.isEmpty(), "PIANO A chosen, its effects with it");
+            click(editor, key);
+            check(!NordVstProcessor::followsFx(), "FOLLOW FOCUS's key: off");
+            click(editor, row(false, 1).row.getCentre());
+            check(of("fx.focus") == 0 && of("synth.focus") == 1 && !row(false, 1).on.isEmpty() && row(true, 0).on.isEmpty(), "SYNTH B chosen, its row with it, PIANO A's effects still shown");
+            NordVstEditor other(processor);
+            size(other);
+            check(!other.menuParts().places[std::size_t(nordvst::places::index(true, 0))].on.isEmpty(), "an editor opened then starts on the effects' section");
+            click(editor, key);
+            check(NordVstProcessor::followsFx() && of("synth.fx.focus") == 1, "again: on, SYNTH's effects those of B");
+            click(editor, row(false, 0).row.getCentre());   // SYNTH A, which the next ones look at
+        }
         // TRANSP (manual p. 40): its press turns it on and opens the page, which sets the value; EXIT leaves it
         // on, and the next press turns it off
         {

@@ -61,5 +61,7 @@ every step above has a known method.
 - Goldens on one wave of each object (13, 77, 141, 205, 269, 357, 421, 485, 549, 613): ctest
   `w2_osc` 1324 of 1324; the file held to the goldens and the ratio laws; W2 FM through the voice
   word for word (`analog_section`).
-- Still open: which object is which letter (inferred from the order); each wave's own name past its
-  ratio (the image's "FM %s %s" not read); FIX BY 26 past its range.
+- Settled 2026-12-22 (wave2-firmware.md 2.2.85, `tools/wave2/w2_browse.py`): the ARM's sound list
+  gives each object its letter, as listed here, and its waves their names, "Partial 0.5" .. "Partial 24"
+  and "Pitch -12" .. "Pitch 48". No code change.
+- Still open: FIX BY 26 past its range.

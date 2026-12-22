@@ -71,6 +71,7 @@
 #include <bit>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 namespace nordvst::fx {
@@ -97,6 +98,13 @@ inline double index(int v) {
     while (v > t[i]) --i;
     if (v == t[i]) return double(i);
     return double(i) + double(t[i] - v) / double(t[i] - t[i + 1]);
+}
+
+// TEMPO's v of taps `ms` apart (0xC01824CC, VERIFIED run, OS v1.66): the table read the other way, whatever
+// MST CLK says; nothing past the longest time.
+inline std::optional<int> tapped(double ms) {
+    const long at = std::lround(ms);
+    return at < delay_table::kLen ? std::optional<int>(delay_table::kThreshold[at]) : std::nullopt;
 }
 
 // The tap word c[0x15] of a time in ms: min(61438, floor(K ms)), an integer.
@@ -148,7 +156,7 @@ public:
     // variation; the filter (kFilterNone, kHp, kLp, kBp); PING PONG; ANALOG;
     // under MST CLK the Master Clock's bpm, 0 for the free running TEMPO.
     void set(bool on, int tempo14, int feedback, int mix, int effect, bool variation, int filter, bool pingPong,
-             bool analog, double clockBpm = 0.0) {
+             bool analog, double clockBpm = 0.0, int taps = 0) {
         tempo14 = std::clamp(tempo14, 0, delay_law::kMaxRate);
         feedback = std::clamp(feedback, 0, 127);
         mix = std::clamp(mix, 0, 127);
@@ -156,7 +164,7 @@ public:
         filter = std::clamp(filter, 0, kFilters - 1);
         if (on == on_ && tempo14 == tempo_ && feedback == feedback_ && mix == mix_ && effect == effect_ &&
             variation == variation_ && filter == filter_ && pingPong == pingPong_ && analog == analog_ &&
-            clockBpm == clockBpm_)
+            clockBpm == clockBpm_ && taps == taps_)
             return;   // set every block
         const bool switchedOn = on && !on_;
         // the time depends on TEMPO and the clock alone (prepare covers the rate)
@@ -178,6 +186,8 @@ public:
         send_ = std::min(s * s, 1.0f);
         dry_ = std::min(d * d, 1.0f);
         if (retime || switchedOn) retarget();
+        if (taps != taps_) smoothed_ = target_;   // a tap bends nothing, even in ANALOG (manual p. 50)
+        taps_ = taps;
         if (switchedOn) reset();
     }
 
@@ -381,6 +391,7 @@ private:
     bool on_ = false;
     int tempo_ = 0, feedback_ = 0, mix_ = 0, effect_ = kNone, filter_ = kFilterNone;
     double clockBpm_ = 0.0;
+    int taps_ = 0;
     bool variation_ = false, pingPong_ = false, analog_ = false;
     float fb_ = 0.0f, send_ = 0.0f, dry_ = 1.0f;
     // rate terms, set by prepare

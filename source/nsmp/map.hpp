@@ -12,8 +12,13 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
+#include <future>
+#include <numeric>
 #include <optional>
+#include <system_error>
+#include <thread>
 #include <vector>
 
 namespace nordvst::nsmp {
@@ -42,11 +47,11 @@ struct Zone {
     // `.npno`: the stroke record's level offset (npno/touch.hpp).
     int level = 0;
     // Its velocity bound (npno/keyup.hpp), its damper index, under SOFT RELEASE the second,
-    // its hold decay s, the held voice's F17, and the loop's, Q23 (npno/damper.hpp).
+    // its hold rates, the held voice's F17 by the note, and the loop's, Q23 (npno/damper.hpp).
     int bound = 0;
     int damper = 0;
     int softDamper = 0;
-    int hold = 0;
+    npno::HoldRates holdRates{};
     std::uint32_t loopRate = 0;
 };
 
@@ -403,12 +408,31 @@ inline Instrument loadInstrument(Bytes data) {
     Instrument inst = loadLayout(data, strokeSections);
     if (!inst.map.ok) return inst;
 
-    inst.strokes.reserve(strokeSections.size());
-    for (std::size_t i = 0; i < strokeSections.size(); ++i) {
-        const auto& s = strokeSections[i];
-        inst.strokes.push_back(
-            decodeStroke(data.subspan(s.offset, s.size), inst.container, int(i)));
-    }
+    // The strokes decode apart, each into its own slot, on every core and the largest first: a load
+    // takes about its largest stroke, or its share of the whole, rather than the sum (post-v1
+    // ticket 01: over 400 ms on one core for the slowest sound of the library).
+    inst.strokes.resize(strokeSections.size());
+    std::vector<std::size_t> order(strokeSections.size());
+    std::iota(order.begin(), order.end(), std::size_t(0));
+    std::sort(order.begin(), order.end(),
+              [&](std::size_t a, std::size_t b) { return strokeSections[a].size > strokeSections[b].size; });
+    std::atomic<std::size_t> next{0};
+    const auto decode = [&] {
+        for (std::size_t n = next++; n < order.size(); n = next++) {
+            const auto i = order[n];
+            const auto& s = strokeSections[i];
+            inst.strokes[i] = decodeStroke(data.subspan(s.offset, s.size), inst.container, int(i));
+        }
+    };
+    // A helper's future waits for it when destroyed and throws what it threw from get(): whatever
+    // fails, every helper is done before this returns or throws.
+    std::vector<std::future<void>> helpers;
+    const auto threads = std::min<std::size_t>(std::max(1u, std::thread::hardware_concurrency()), order.size());
+    try {
+        for (std::size_t t = 1; t < threads; ++t) helpers.push_back(std::async(std::launch::async, decode));
+    } catch (const std::system_error&) {}   // no more threads: the ones made, and this one, do the rest
+    decode();
+    for (auto& h : helpers) h.get();
     // Zones are keyed by root, and every stroke carries its own root, so this
     // is the join between the keyboard layout and the audio: the first good
     // stroke on the zone's root.

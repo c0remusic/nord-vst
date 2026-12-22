@@ -15,7 +15,7 @@
 #include "synth/adr_lanes.h"
 #include "synth/w2_sample_filter.h"
 
-#include <immintrin.h>
+#include "simd.h"
 
 namespace nordvst::synth {
 

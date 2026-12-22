@@ -18,7 +18,7 @@
 
 #include "fx/sharc.h"
 
-#include <immintrin.h>
+#include "simd.h"
 
 #include <algorithm>
 #include <cmath>

@@ -36,6 +36,25 @@ constexpr float kStepTravelPx = 40.0f;
 // The title of the message the Standalone puts up while its audio is stopped.
 constexpr const char* kAudioTitle = "AUDIO";
 
+// The sign getMouseCursor() shows, 22 px across.
+juce::MouseCursor noEntrySign() {
+    constexpr float size = 22.0f, scale = 2.0f;
+    juce::Image image(juce::Image::ARGB, int(size * scale), int(size * scale), true);
+    juce::Graphics g(image);
+    g.addTransform(juce::AffineTransform::scale(scale));
+    juce::Path sign;
+    const auto ring = juce::Rectangle<float>(size, size).reduced(3.5f);
+    sign.addEllipse(ring);
+    const float r = ring.getWidth() / 2 * std::sqrt(0.5f);
+    sign.startNewSubPath(size / 2 - r, size / 2 - r);
+    sign.lineTo(size / 2 + r, size / 2 + r);
+    g.setColour(juce::Colours::white);   // an edge that shows on the dark parts
+    g.strokePath(sign, juce::PathStrokeType(5.0f));
+    g.setColour(juce::Colours::black);
+    g.strokePath(sign, juce::PathStrokeType(2.5f));
+    return juce::MouseCursor(juce::ScaledImage(image, scale), juce::Point<float>(size / 2, size / 2).toInt());
+}
+
 // The row of category `name` in the list a program is stored under; -1 for none.
 int categoryRow(std::string_view name) {
     const auto& all = nordvst::category::kProgramCategories;
@@ -122,19 +141,22 @@ NordVstEditor::NordVstEditor(NordVstProcessor& processor)
         polled_.push_back(v);
     }
     drawn_.assign(polled_.size(), std::numeric_limits<float>::quiet_NaN());   // the first frame paints
+    section_ = focus().fx;
+    followShown_ = NordVstProcessor::followsFx();
+    noEntry_ = noEntrySign();
     addChildComponent(browser_);
     browser_.onOpen = [this](int index, bool shift) {
         open(browsing_, index, shift);
         refreshBrowser();
     };
     browser_.onPlace = [this](int place) {
-        apply(places::choose(place));
+        apply(places::choose(place, focus()));
         // to its tab, unless the one open loads on it already
         if (placeOf(browsing_) != place) browsing_ = places::kPlaces[place].piano ? Walk::pianos : synthTab_;
         showBrowser();
     };
     browser_.onLamp = [this](int place) {
-        apply(places::toggled(place, values()));
+        apply(places::toggled(place, values(), focus()));
         refreshBrowser();
     };
     browser_.onTab = [this](int tab) {
@@ -235,6 +257,13 @@ void NordVstEditor::endPanic() {
     else if (now - panicAt_ >= kPanicMs) apply({{"plugin.panic", 0.0f}});
 }
 
+bool NordVstEditor::takeFollow() {
+    if (NordVstProcessor::followsFx() == followShown_) return false;
+    followShown_ = !followShown_;
+    section_ = focus().fx;
+    return true;
+}
+
 juce::RectangleList<int> NordVstEditor::frameChanges() {
     bool moved = false;
     for (std::size_t i = 0; i < drawn_.size(); ++i) {
@@ -271,6 +300,7 @@ juce::RectangleList<int> NordVstEditor::frameChanges() {
     moved = moved || piano != pianoShown_;
     pianoShown_ = piano;
     if (const bool edited = processor_.edited(); std::exchange(editedShown_, edited) != edited) moved = true;
+    if (takeFollow()) moved = true;
     if (page_ == Page::clock) {
         const std::pair clock{processor_.hostTempo(), processor_.clockBeat()};
         moved = moved || clock != clockShown_;
@@ -390,6 +420,8 @@ Focus NordVstEditor::focus() const {
     Focus f{chosen(kFocusParameter, kFocusLayers), chosen(kSynthFocusParameter, kSynthLayers),
             chosen(kSynthFxFocusParameter, kSynthLayers), chosen(kPianoFocusParameter, kPianoLayers),
             chosen(kPianoFxFocusParameter, kPianoLayers)};
+    f.follow = NordVstProcessor::followsFx();
+    if (!f.follow) f.section = section_;
     f.split = processor_.split();
     f.pattern = processor_.keptPattern(f.synth[0] - 'a');
     f.blinkDark = blinkDark_;
@@ -434,6 +466,8 @@ void NordVstEditor::apply(const std::vector<rack::Edit>& edits) {
         param->beginChangeGesture();
         param->setValueNotifyingHost(param->convertTo0to1(edit.raw));
         param->endChangeGesture();
+        for (std::size_t s = 0; s < std::size(nordvst::panel::kLayerSections); ++s)
+            if (edit.param == nordvst::panel::kLayerSections[s].focus) section_ = kFocusLayers[s];
     }
     if (!edits.empty()) repaint();
 }
@@ -868,6 +902,7 @@ NordVstEditor::Hover NordVstEditor::hoverAt(juce::Point<float> at) const {
     }
     const auto text = hover::textOf(name);
     h.text = juce::String::fromUTF8(text.data(), int(text.size()));
+    h.unbuilt = hover::unbuilt(text);
     return h;
 }
 
@@ -914,15 +949,15 @@ void NordVstEditor::mouseDown(const juce::MouseEvent& event) {
         }
         for (int i = 0; i < places::kCount; ++i) {
             const auto& p = m.places[std::size_t(i)];
-            if (p.lamp.contains(at)) return apply(places::toggled(i, values()));
+            if (p.lamp.contains(at)) return apply(places::toggled(i, values(), focus()));
             if (p.back.contains(at)) return step(walkOf(i), -1);
             if (p.on.contains(at)) return step(walkOf(i), 1);
             if (!p.row.contains(at)) continue;
             if (i == places::chosen(focus())) return showList(walkOf(i));
-            return apply(places::choose(i));
+            return apply(places::choose(i, focus()));
         }
         if (const auto layer = std::find_if(m.layers.begin(), m.layers.end(), [&](const auto& l) { return l.contains(at); }); layer != m.layers.end())
-            return apply(places::choose(places::ofSection(walk() == Walk::pianoPresets)[std::size_t(layer - m.layers.begin())]));
+            return apply(places::choose(places::ofSection(walk() == Walk::pianoPresets)[std::size_t(layer - m.layers.begin())], focus()));
         if (m.back.contains(at))
             step(Walk::programs, -1);
         else if (m.on.contains(at))
@@ -1003,6 +1038,14 @@ void NordVstEditor::mouseDown(const juce::MouseEvent& event) {
         setSplit(split);
         break;
     }
+    case rack::Command::delayTap: tapDelay(); break;
+    case rack::Command::followFx: {
+        auto global = NordVstProcessor::globalSettings();
+        global.followFx = !global.followFx;
+        NordVstProcessor::setGlobalSettings(global);
+        takeFollow();
+        break;
+    }
     case rack::Command::sampleInfo: sampleInfo_ = !sampleInfo_; break;
     case rack::Command::pianoType: selectPianoType(target.pianoType); break;
     case rack::Command::list: {
@@ -1060,7 +1103,19 @@ void NordVstEditor::pressTapSet() {
 
 void NordVstEditor::tapTempo() {
     if (processor_.hostTempo() > 0.0) return;
-    if (const auto bpm = taps_.tap(juce::Time::getMillisecondCounterHiRes())) apply({{"clock.tempo", float(*bpm - nordvst::fx::kSlowestBpm)}});
+    if (const auto ms = taps_.tap(juce::Time::getMillisecondCounterHiRes()))
+        apply({{"clock.tempo", float(nordvst::fx::tappedBpm(*ms) - nordvst::fx::kSlowestBpm)}});
+}
+
+void NordVstEditor::tapDelay() {
+    namespace law = nordvst::fx::delay_law;
+    const auto ms = delayTaps_.tap(juce::Time::getMillisecondCounterHiRes());
+    const auto v = ms ? law::tapped(*ms) : std::nullopt;
+    if (!v) return;
+    const auto tempo = rack::resolved("delay.tempo", focus());
+    apply({{tempo, float(*v) / float(law::kMaxRate)}});
+    processor_.delayTapped();
+    showHint(tempo);
 }
 
 void NordVstEditor::stepTempo(int steps) {
@@ -1118,13 +1173,46 @@ void NordVstEditor::mouseUp(const juce::MouseEvent&) {
 void NordVstEditor::mouseDoubleClick(const juce::MouseEvent&) {
     // JUCE sends it after the second release: the knob that press grabbed goes to its default,
     // in a gesture of its own
-    auto* knob = pressedKnob_;
-    if (knob == nullptr) return;
-    knob->beginChangeGesture();
-    knob->setValueNotifyingHost(knob->getDefaultValue());
-    knob->endChangeGesture();
-    showHint(knob->paramID.toStdString());
+    if (pressedKnob_ != nullptr) turnTo(*pressedKnob_, pressedKnob_->getDefaultValue());
+}
+
+void NordVstEditor::turnTo(juce::RangedAudioParameter& knob, float value) {
+    knob.beginChangeGesture();
+    knob.setValueNotifyingHost(value);
+    knob.endChangeGesture();
+    showHint(knob.paramID.toStdString());
     repaint();
+}
+
+void NordVstEditor::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) {
+    const auto p = toRack(event.position);
+    const auto id = rack::wheeled(p.x, p.y, values(), focus());
+    auto* param = processor_.state().getParameter(id);
+    if (param == nullptr) return AudioProcessorEditor::mouseWheelMove(event, wheel);
+    if (dragging_ != nullptr || stepping_ != rack::Command::none) return;
+    constexpr float notch = 120.0f * 0.5f / 256.0f;   // JUCE's deltaY for a notch of a Windows wheel
+    // as JUCE's Slider reads it: macOS sends a Shift + wheel as a horizontal one
+    const float delta = std::abs(wheel.deltaX) > std::abs(wheel.deltaY) ? -wheel.deltaX : wheel.deltaY;
+    const float turned = (wheel.isReversed ? -delta : delta) / notch;
+    const bool shift = event.mods.isShiftDown();
+    const int count = parameter(id)->optionCount;
+    if (count < 2) {
+        const float steps = shift ? 1.0f : rack::kWheelSteps;
+        if (turned != 0.0f) turnTo(*param, juce::jlimit(0.0f, 1.0f, param->getValue() + turned * steps / 127.0f));
+        return;
+    }
+    if (std::exchange(wheeled_, id) != id) options_ = 0.0f;   // a list
+    options_ += turned * float(rack::wheelOptions(count, shift));
+    const int whole = int(options_);
+    if (whole == 0) return;
+    options_ -= float(whole);
+    stepChoice(id, whole);
+    showHint(id);
+}
+
+juce::MouseCursor NordVstEditor::getMouseCursor() {
+    if (dragging_ != nullptr || stepping_ != rack::Command::none) return juce::MouseCursor::NormalCursor;   // a knob dragged over one
+    return hoverAt(getMouseXYRelative().toFloat()).unbuilt ? noEntry_ : juce::MouseCursor(juce::MouseCursor::NormalCursor);
 }
 
 void NordVstEditor::showList(std::optional<Walk> list) {

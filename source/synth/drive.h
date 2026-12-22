@@ -36,7 +36,7 @@
 #include "synth/lanes.h"
 #include "synth/sharc40.h"
 
-#include <immintrin.h>
+#include "simd.h"
 
 #include <algorithm>
 #include <cstdint>

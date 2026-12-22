@@ -10,6 +10,7 @@
 // wave 0 panel edit (ticket 31): the sine routine 0x120B1D and four key-on start-level flags,
 // which the oscillator does not read.
 
+#include "synth/oscillator.h"
 #include "synth/w2_bank0.h"
 #include "synth/w2_bank1.h"
 #include "synth/w2_control.h"
@@ -419,6 +420,41 @@ int main(int argc, char** argv) {
                     "an object's waves not its last's %d\n",
                     bank1.available() ? "read" : bank1.error.c_str(), held, wrong, lawOff, repeatOff);
         bad += wrong + (held != 14) + lawOff + repeatOff;
+    }
+    // The names and categories W2 ANALOG and W2 FM show are the Wave 2's own sound list's (2.2.85,
+    // tools/wave2/w2_browse.py), every wave of it and no other; a record's columns are the tool's.
+    {
+        namespace sy = nordvst::synth;
+        std::ifstream list(std::string(W2_OSC_DATA) + "browse.txt");
+        int analog = 0, fm = 0, wrong = 0;
+        for (std::string line; std::getline(list, line);) {
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+            const int wave = std::stoi(line.substr(18, 3));
+            std::string group = line.substr(23, 12);
+            group.erase(group.find_last_not_of(' ') + 1);
+            int selected = -1;
+            std::string shown;
+            if (line.starts_with("Analog")) {
+                const auto at = std::ranges::find(sy::kW2Analog, wave);
+                if (at != std::end(sy::kW2Analog)) selected = sy::kFirstW2 + int(at - std::begin(sy::kW2Analog));
+                shown = (group == "Basic" || group == "Misc" ? "" : group + " ") + line.substr(36);
+                ++analog;
+            } else if (line.starts_with("FM")) {
+                const int object = wave / w2::kFmObjectWaves;
+                selected = sy::selectedWave(sy::kTypeW2, sy::kW2FmCat + object, wave % w2::kFmObjectWaves);
+                if (sy::w2FmWave(selected) != wave) selected = -1;
+                shown = group;
+                ++fm;
+            } else {
+                continue;
+            }
+            const auto names = selected < 0 ? sy::WaveNames{} : sy::waveNames(selected);
+            const bool ok = selected >= 0 && shown == (line.starts_with("FM") ? names.category : names.wave);
+            if (!ok) std::printf("  FAIL the Wave 2 lists \"%s\", the display names it otherwise\n", line.c_str());
+            wrong += !ok;
+        }
+        std::printf("sound list: %d Analog and %d FM waves, %d named otherwise\n", analog, fm, wrong);
+        bad += wrong + (analog != sy::kW2AnalogWaves) + (fm != sy::kFmWaves);
     }
     // w2::bank0Wave is each wave's words of the ARM's run (wave2-port ticket 93): the golden's overrides
     // where there is one, and the catalog's routine (w2_routine.h) for every wave

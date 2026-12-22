@@ -193,6 +193,7 @@ struct LayerAt {
     case Lamp::context: {
         return pageHead(litCap(value)) == lamp.param;   // the cap's own lamp, on any of its pages
     }
+    case Lamp::follow: return focus.follow;
     case Lamp::list: return focus.list == lamp.param;
     case Lamp::page: return focus.page == lamp.param;
     }
@@ -245,24 +246,25 @@ inline constexpr unsigned kCompActiveHoldMs = 100;
 
 // A press of layer `p`'s button (`p` its ON) focuses that layer: its section's controls edit it,
 // and FX FOCUS follows onto it, as the Stage 4's FX FOCUS follows the last layer pressed (ticket 21,
-// the user's decision 2). The press leaves ON alone; the hardware turns a layer off by holding its
-// button (manual p. 27, quoted second-hand), and the plugin flips ON on a hold (hold()). With its
-// section off the press turns on too (wake()).
-[[nodiscard]] inline std::vector<Edit> layerFocus(std::string_view p) {
+// the user's decision 2), unless FOLLOW FOCUS is off (`follow`). The press leaves ON alone; the hardware
+// turns a layer off by holding its button (manual p. 27, quoted second-hand), and the plugin flips ON on
+// a hold (hold()). With its section off the press turns on too (wake()).
+[[nodiscard]] inline std::vector<Edit> layerFocus(std::string_view p, bool follow) {
     const auto at = layerAt(p);
     if (at.section < 0) return {};
     const auto& s = panel::kLayerSections[at.section];
+    if (!follow) return {{s.focus, float(at.layer)}};
     return {{s.focus, float(at.layer)}, {panel::kFocusParameter, float(at.section)}, {s.fxFocus, float(at.layer)}};
 }
 
 // Layer `at` turned on with its section, which was off: alone, whichever of its layers were set on, and focused
 // (SYNTH's read off the firmware, OS v1.66, PIANO's ASSUMED: docs/references.md, "PIANO ON and SYNTH ON"). The
 // section after its layers, so that no other one sounds on the way.
-[[nodiscard]] inline std::vector<Edit> wake(LayerAt at) {
+[[nodiscard]] inline std::vector<Edit> wake(LayerAt at, bool follow) {
     std::vector<Edit> edits;
     for (int l = 0; l < int(panel::kLayerSections[at.section].layers.size()); ++l) edits.push_back({onOf({at.section, l}), l == at.layer ? 1.0f : 0.0f});
     edits.push_back({sectionOn(at.section), 1.0f});
-    for (const auto& e : layerFocus(onOf(at))) edits.push_back(e);
+    for (const auto& e : layerFocus(onOf(at), follow)) edits.push_back(e);
     return edits;
 }
 
@@ -324,8 +326,8 @@ inline constexpr MorphKey kMorphKeys[] = {{"morph.wheel", "Wheel"}, {"morph.at",
 [[nodiscard]] inline bool octaveKey(const ButtonPart& button) { return button.action == Button::down || button.action == Button::up; }
 
 // What pressing `button` changes; `shift` held, a unit's ON flips its GLOBAL instead (Shift + ON, manual
-// p. 48), and OCTAVE SHIFT's keys step KB ZONE. With SPLIT off the first such press turns it on and leaves the
-// zone (OS v1.66, run 2026-12-17).
+// p. 48), DELAY's TAP/SET its ANALOG, and OCTAVE SHIFT's keys step KB ZONE. With SPLIT off the first such press
+// turns it on and leaves the zone (OS v1.66, run 2026-12-17).
 [[nodiscard]] inline std::vector<Edit> press(const ButtonPart& button, const Values& value, const panel::Focus& focus,
                                              bool shift = false) {
     if (const char* g = shift ? globalOf(button) : nullptr) return {{g, value(g) > 0.5f ? 0.0f : 1.0f}};
@@ -345,9 +347,13 @@ inline constexpr MorphKey kMorphKeys[] = {{"morph.wheel", "Wheel"}, {"morph.at",
     case Button::clock:
     case Button::list:
     case Button::pianotype:
+    case Button::follow:
     case Button::store: return {};
+    case Button::tap:
+        if (!shift) return {};
+        [[fallthrough]];
     case Button::toggle: return {{p, value(p) > 0.5f ? 0.0f : 1.0f}};
-    case Button::layer: return wakes(button, value) ? wake(layerAt(p)) : layerFocus(p);
+    case Button::layer: return wakes(button, value) ? wake(layerAt(p), focus.follow) : layerFocus(p, focus.follow);
     case Button::step: {
         if (p.ends_with(".timbre")) {   // in the firmware's order, over what the piano has
             if (focus.pianoTimbres < 2) return {};
@@ -359,7 +365,17 @@ inline constexpr MorphKey kMorphKeys[] = {{"morph.wheel", "Wheel"}, {"morph.at",
     }
     case Button::down: return {{p, float(now > 0 ? now - 1 : 0)}};
     case Button::up: return {{p, float(now + 1 < count ? now + 1 : now)}};
-    case Button::pick: return {{p, float(optionIndex(p, button.option))}};
+    case Button::pick: {
+        const int option = optionIndex(p, button.option);
+        // FX FOCUS's key on its section already, FOLLOW FOCUS off: the next layer's effects, whether it is on or
+        // not; a GROUP has one set of them (0xC0178600, OS v1.66, run 2026-12-22)
+        if (!focus.follow && p == panel::kFocusParameter && option == now) {
+            const auto& s = panel::kLayerSections[option];
+            if (value(s.fxGroup) > 0.5f) return {};
+            return stepOn(s.fxFocus, value);
+        }
+        return {{p, float(option)}};
+    }
     case Button::count: {
         const std::string q = resolved(button.param2, focus);
         const int bits = ((value(p) > 0.5f) ? 1 : 0) | ((value(q) > 0.5f) ? 2 : 0);
@@ -393,6 +409,18 @@ inline constexpr MorphKey kMorphKeys[] = {{"morph.wheel", "Wheel"}, {"morph.at",
                 edits.push_back({panel::layeredId(std::string(section) + "." + on, l), 0.0f});
         }
     }
+    return edits;
+}
+
+// FOLLOW FOCUS turned on: in each section the effects shown go to the layer its panel is on, and FX FOCUS to a
+// section that is on. None with both off, where the key does nothing (0xC0178600, OS v1.66, run 2026-12-22).
+[[nodiscard]] inline std::vector<Edit> followed(const Values& value) {
+    const auto on = [&](int s) { return value(sectionOn(s)) > 0.5f; };
+    int section = int(value(panel::kFocusParameter) + 0.5f);
+    for (int s = 0; s < int(std::size(panel::kLayerSections)) && !on(section); ++s) section = s;
+    if (!on(section)) return {};
+    std::vector<Edit> edits{{panel::kFocusParameter, float(section)}};
+    for (const auto& s : panel::kLayerSections) edits.push_back({s.fxFocus, value(s.focus)});
     return edits;
 }
 
@@ -512,7 +540,7 @@ struct Hint {
 
 // What the program browser and the stepping encoders ask the editor to do: they move
 // no parameter (a program is a file).
-enum class Command { none, programPage, programBank, programStore, pianoStep, programStep, sampleStep, sampleGroup, list, clearMorph, soundInit, page, sampleInfo, pianoType, splitMid };
+enum class Command { none, programPage, programBank, programStore, pianoStep, programStep, sampleStep, sampleGroup, list, clearMorph, soundInit, page, sampleInfo, pianoType, splitMid, delayTap, followFx };
 
 // Whether the layer SYNTH FOCUS chooses plays ANALOG rather than SAMPLES.
 [[nodiscard]] inline bool synthAnalog(const Values& value, const panel::Focus& focus) {
@@ -597,6 +625,15 @@ inline constexpr float kLabelPadX = 6.0f, kLabelPadY = 9.0f;
                 t.morphs = source;
                 return t;
             }
+            if (b.action == Button::follow) {
+                if (shift) {
+                    t.edits = allFxOff(value, focus);
+                    return t;
+                }
+                if (!focus.follow) t.edits = followed(value);
+                if (focus.follow || !t.edits.empty()) t.command = Command::followFx;
+                return t;
+            }
             if (shift && b.action == Button::store) {   // STORE AS (manual p. 41)
                 t.command = Command::page;
                 t.page = "store.as";
@@ -606,6 +643,7 @@ inline constexpr float kLabelPadX = 6.0f, kLabelPadY = 9.0f;
                         : b.action == Button::list  ? Command::list
                         : b.action == Button::clock ? Command::page
                         : b.action == Button::pianotype ? Command::pianoType
+                        : b.action == Button::tap && !shift ? Command::delayTap
                                                     : Command::none;
             if (b.action == Button::list) t.list = b.param;
             if (b.action == Button::clock) t.page = "clock";
@@ -655,7 +693,26 @@ inline constexpr float kLabelPadX = 6.0f, kLabelPadY = 9.0f;
             if (e.kind == Encoder::programStep) t.command = Command::programStep;
             return t;
         }
+    for (const auto& f : kFaders)   // its slot, off the cap: named, and nothing to take hold of
+        if (std::abs(x - f.x) <= kFaderHalfWidth && y >= f.top - kFaderHalfHeight && y <= f.bottom + kFaderHalfHeight)
+            t.part = {PartKind::fader, int(&f - kFaders)};
     return t;
+}
+
+// The parameter the mouse's wheel turns at rack pixel (x, y), empty for none: what a press there would
+// drag, and a fader's over its whole slot, since its cap leaves the mouse as it moves.
+[[nodiscard]] inline std::string wheeled(float x, float y, const Values& value, const panel::Focus& focus) {
+    const auto t = hit(x, y, value, focus);
+    return t.part.kind == PartKind::fader ? resolved(kFaders[t.part.index].param, focus) : t.drag;
+}
+
+// What a notch of the wheel moves a knob or a fader by, in the firmware's 127 steps, and with Shift one of
+// them. ASSUMED: about JUCE's own Slider, 32 notches end to end; the Stage 4 has no wheel.
+inline constexpr float kWheelSteps = 4.0f;
+
+// And a list of `count` options, by whole ones: one, but as far as a knob on a long list (SUSTAIN's 129).
+[[nodiscard]] constexpr int wheelOptions(int count, bool shift) {
+    return shift ? 1 : std::max(1, int(kWheelSteps * float(count - 1) / 127.0f));
 }
 
 }  // namespace nordvst::rack

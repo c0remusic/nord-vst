@@ -19,7 +19,9 @@
 #include <cstdio>
 #include <iostream>
 #include <memory>
+#ifdef _WIN32
 #include <share.h>
+#endif
 #include <string>
 
 namespace {
@@ -162,6 +164,7 @@ void scans(const juce::File& patches) {
     file.setLastModificationTime(time + juce::RelativeTime::seconds(2));
     check(kept({1, 6}), "with another it is, and moves");
 
+#ifdef _WIN32   // a share-deny lock; POSIX has none to take
     // one another program holds is listed by name, and at its place once it is let go
     const auto held = mine.getChildFile("held.nordprog");
     check(processor.saveProgram(held, ns4::Place{3, 1}), "a program stored at D:12");
@@ -169,6 +172,7 @@ void scans(const juce::File& patches) {
     check(lock != nullptr && at(patches, "Mes programmes", {0, 0}) == "held.nordprog", "calibration: held, its place is not read");
     if (lock != nullptr) std::fclose(lock);
     check(at(patches, "Mes programmes", {3, 1}) == "held.nordprog", "read once it is let go");
+#endif
 
     const auto added = mine.getChildFile("added.nordprog");
     check(processor.saveProgram(added, ns4::Place{2, 0}) && at(patches, "Mes programmes", {2, 0}) == "added.nordprog", "one added is listed");

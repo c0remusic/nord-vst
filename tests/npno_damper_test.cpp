@@ -3,14 +3,16 @@
 // (tests/npno_damper_cases.inc):
 //
 //   1. The held voice's rate word F17: holdRate from the sustain zone the
-//      note plays and the note's distance to its root.
+//      note plays and the note's distance to its root, to the bit, on the
+//      starts the scaled rate misses too (tests/npno_hold_cases.inc), and
+//      no further than 12 semitones under the root.
 //   2. The key-up write: c, k, u of keyUpDamper equal F12, F14, F16, and a
 //      note the firmware leaves alone gets c = 0, k = 1, u = 1. Family 1 is
 //      not modelled: none.
 //   3. The key-up voice's level, T0's or, under SOFT RELEASE, T1's.
 //   4. Known-bad: the SOFT RELEASE index read from the per-note table in
 //      place of the record's +0x7B must miss, T1 read at T0's offset too,
-//      and F17 without the pitch.
+//      and F17 without the pitch, or scaled by it.
 //   5. The player: on Velvet, SOFT RELEASE changes a damped note's release
 //      and leaves an undamped one (note 90) as it was.
 //   7. The damper's index without SOFT RELEASE and with it, on the ARM's own
@@ -26,6 +28,7 @@
 #include "../source/npno/npno.hpp"
 #include "../source/nsmp/player.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -46,10 +49,13 @@ struct DamperCase {
     std::uint32_t c, k, u, keyUp;
 };
 
+struct HoldCase { const char* sound; int record, note; std::uint32_t rate; };
+
 struct DamperIndexCase { const char* sound; int note, position, soft; std::uint32_t u; };
 
 #include "npno_damper_cases.inc"
 #include "npno_damper_index_cases.inc"
+#include "npno_hold_cases.inc"
 
 int failures = 0;
 
@@ -61,6 +67,11 @@ void check(bool ok, const std::string& what) {
 }
 
 std::uint32_t bits(float f) { return fx::sharc::w(f); }
+
+// Known-bad: the root's rate `q` (Q23) scaled by the pitch, which the file's table is but for a step.
+float scaled(std::uint32_t q, int semitones) {
+    return npno::q23(std::uint32_t(0x800000 - std::lround((0x800000 - double(q)) * std::exp2(semitones / 12.0))));
+}
 
 struct Sound {
     std::vector<std::uint8_t> bytes;
@@ -142,7 +153,7 @@ int main(int argc, char** argv) {
         check(zone && bits(npno::holdDamper(*zone, c.note).loopRate) == c.rate, what + "the loop's rate is the firmware's");
         // Known-bad: scaled by the pitch, as F17 is ahead of the loop.
         if (zone)
-            loopScaled += bits(npno::holdRate(int(zone->loopRate) - 0x800000, c.note - zone->rootKey)) != c.rate;
+            loopScaled += bits(scaled(zone->loopRate, c.note - zone->rootKey)) != c.rate;
     }
     check(loopScaled >= 5, "the pitch moves the loop's rate on no row: the rows tell nothing");
 
@@ -174,13 +185,12 @@ int main(int argc, char** argv) {
         }
 
         // 1. F17.
-        const std::uint32_t rate = bits(npno::holdRate(zone->hold, c.note - zone->rootKey));
+        const std::uint32_t rate = bits(npno::holdDamper(*zone, c.note).rate);
         rateExact += rate == c.rate;
-        // One step of d either way: the cents law's per-key term, not ported.
-        if (rate + 2 < c.rate || rate > c.rate + 2)
+        if (rate != c.rate)
             check(false, name(c) + ": F17 " + std::to_string(rate) + ", firmware " + std::to_string(c.rate));
         // Known-bad: the pitch left out.
-        rateRootBad += bits(npno::holdRate(zone->hold, 0)) != c.rate;
+        rateRootBad += bits(npno::holdDamper(*zone, zone->rootKey).rate) != c.rate;
 
         // 2. c, k, u.
         const auto d = npno::keyUpDamper(s.inst, *zone, c.note, c.soft != 0);
@@ -216,7 +226,7 @@ int main(int argc, char** argv) {
         }
     }
     const auto n = std::size(kDamper);
-    std::printf("  F17: %d of %zu equal the firmware, the rest within one step\n", rateExact, n);
+    std::printf("  F17: %d of %zu equal the firmware\n", rateExact, n);
     std::printf("  damper: %zu of %zu equal the firmware (%d family 1, none)\n",
                 n - std::size_t(damperBad), n, family1);
     std::printf("  key-up level: %d of %d equal the firmware; %d note-ons whose normal level keyup.hpp misses (pre-existing), "
@@ -224,6 +234,35 @@ int main(int argc, char** argv) {
     check(rateRootBad > 0, "known-bad: F17 without the pitch misses");
     check(softIndexBad > 0, "known-bad: the SOFT RELEASE index from the per-note table misses");
     check(trimBad > 0, "known-bad: the key-up level under SOFT RELEASE with T0 misses");
+
+    // 1. F17 where the scaled rate misses it.
+    {
+        int off = 0, byScale = 0;
+        for (const auto& c : kHold) {
+            const auto& zones = load(dir, c.sound).inst.map.zones;
+            const auto zone = std::ranges::find(zones, c.record, &nsmp::Zone::stroke);
+            if (zone == zones.end()) {
+                check(false, std::string(c.sound) + ": no zone plays record " + std::to_string(c.record));
+                continue;
+            }
+            const std::uint32_t want = bits(npno::q23(c.rate));
+            off += bits(npno::holdDamper(*zone, c.note).rate) != want;
+            byScale += bits(scaled(zone->holdRates[1], c.note - zone->rootKey)) != want;
+        }
+        std::printf("  F17, the table's own steps: %d of %zu off the firmware's; by the scaled rate %d\n", off,
+                    std::size(kHold), byScale);
+        check(off == 0, "F17 is the file's word for the note");
+        check(byScale == int(std::size(kHold)), "known-bad: F17 scaled from the root's rate misses every one");
+
+        // The Marimba's lowest notes are more than 12 semitones under their root.
+        const auto* low = load(dir, "Marimba  6.1.npno").inst.zoneFor(21, 128);
+        check(low && low->rootKey - 21 > 12, "calibration: the Marimba's note 21 is past the table");
+        if (low) {
+            const auto rate = [&](int note) { return bits(npno::holdDamper(*low, note).rate); };
+            check(rate(21) == rate(low->rootKey - 12) && rate(21) != rate(low->rootKey - 11),
+                  "F17 stops 12 semitones under the root");
+        }
+    }
 
     // 7. The factor's index, on sounds whose record's byte and per-note byte differ.
     {

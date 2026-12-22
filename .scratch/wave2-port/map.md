@@ -354,8 +354,10 @@ No code is written on this map.
 - [95 The osc envelope and the LFO on the W2 shape](issues/95-modulations-forme.md): the control
   block's F8 term and its three words, held to the oracle; the voice's osc envelope and LFO reach
   every W2 ANALOG shape routine (2026-12-19, port).
-- [96 W2 FM: bank 1](issues/96-banque-fm.md): routines 0x123B22 / 0x123DF8 and the ARM's per-wave
-  rows; scoped, not started: the 97 silent layers (64 waves) (2026-12-19, open).
+- [96 W2 FM: bank 1](issues/96-banque-fm.md): routines 0x123B22 / 0x123DF8 ported, the ARM's words
+  of the 640 waves in `content/wave2/fm_words.bin`, ten categories A..E Harmonic (25 waves) and A..E
+  Inharm (61), confirmed by the ARM's sound list; the corpus has no silent layer left
+  (2026-12-20, port).
 
 ## Not yet specified
 

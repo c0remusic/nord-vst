@@ -83,7 +83,8 @@ BUTTONS = {
     0: ('toggle', 'piano.section.on'), 11: ('toggle', 'synth.section.on'),
     31: ('context', 'synth.arp.menu'), 32: ('context', 'synth.vib.menu'),
     55: ('toggle', 'fx.on'),   # LAYER EFFECTS ON (patch-nav ticket 26)
-    # inert: 51 delay TAP / SET, 61 FOLLOW FOCUS
+    51: ('tap', 'delay.analog'),   # DELAY's TAP/SET, and the toggle its Shift flips
+    61: ('follow',),   # FOLLOW FOCUS, and ALL FX OFF with Shift
     34: ('toggle', 'synth.filter.on'),
 }
 
@@ -110,6 +111,7 @@ BUTTONS = {
 #   page g        lit while page g ('piano.info', 'split', 'clock') is open on the MENU display; a click opens or
 #                 closes it ('clock', the MASTER CLOCK page: a press of TAP/SET)
 #   split p u     lit while split p is on and its point u (1 Low, 2 Mid, 3 High) is in use; not clickable
+#   follow        lit while FOLLOW FOCUS is on, a setting and no parameter (Settings.h followFx); a click does nothing
 #   fxlayer p o   layer o's lamp over a section's FX FOCUS: lit while FX FOCUS is on the section and
 #                 its FX layer focus p is on o, or its GROUP is on (manual p. 48: "In Group mode all
 #                 LEDs for that Section are lit"); a click sets nothing
@@ -178,9 +180,7 @@ LAMPS = {
     98: ('on', 'plugin.panic'), 101: ('list', 'presets.piano'), 102: ('list', 'presets.synth'),
     106: ('show', 'plugin.bypass'),
     # LAYER EFFECTS
-    # FOLLOW FOCUS, always lit: FX FOCUS follows the layer keys here and nothing turns that off (the
-    # plugin's own choice; on the Stage 4 it is a setting, kFxFollowEnable)
-    111: ('option', 'fx.focus', ['PIANO', 'SYNTH']),
+    111: ('follow', None),   # FOLLOW FOCUS
     107: ('fxlayer', 'synth.fx.focus', ['A']), 108: ('fxlayer', 'synth.fx.focus', ['B']),
     109: ('fxlayer', 'synth.fx.focus', ['C']),
     151: ('fxlayer', 'piano.fx.focus', ['A']), 152: ('fxlayer', 'piano.fx.focus', ['B']),
@@ -278,9 +278,9 @@ def emit(m):
             f'inline constexpr float kFaderAnchorX = {m["sprites"]["fader"]["anchor"][0]}.0f;',
             f'inline constexpr float kFaderAnchorY = {m["sprites"]["fader"]["anchor"][1]}.0f;', '']
 
-    out += ['enum class Button { none, toggle, layer, step, down, up, pick, count, context, pageBack, pageOn, list, store, clock, pianotype };',
+    out += ['enum class Button { none, toggle, layer, step, down, up, pick, count, context, pageBack, pageOn, list, store, clock, pianotype, tap, follow };',
             'enum class Encoder { none, dial, pianoStep, programStep };',
-            'enum class Lamp { none, on, typed, show, option, pick, step, zone, kbzone, context, list, fxlayer, layer, morph, meter, action, page, split };', '',
+            'enum class Lamp { none, on, typed, show, option, pick, step, zone, kbzone, context, list, fxlayer, layer, morph, meter, action, page, split, follow };', '',
             'struct Knob { const char* id; float x, y, radius; int frame; const char* param; };',
             'struct Fader { const char* id; float x, y, top, bottom; const char* param; };',
             'struct Ladder { const char* id; int fader; int count; float x[16], y[16]; };',

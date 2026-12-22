@@ -90,6 +90,13 @@ float levelRatio(const juce::AudioBuffer<float>& a, const juce::AudioBuffer<floa
     return a.getRMSLevel(0, at, a.getNumSamples() - at) / b.getRMSLevel(0, at, b.getNumSamples() - at);
 }
 
+// The most a sample of `a` is away from `b`'s.
+float diff(const std::vector<float>& a, const std::vector<float>& b) {
+    float d = 0.0f;
+    for (std::size_t i = 0; i < a.size(); ++i) d = std::max(d, std::fabs(a[i] - b[i]));
+    return d;
+}
+
 /** Peak over `blocks` blocks with one note held, under a named zone. */
 float peakOfNote(NordVstProcessor& processor, int note, bool split,
                  int zoneIndex, int blocks = 30) {
@@ -1454,6 +1461,36 @@ int main() {
         check(analog == kBeforeAnalog, "layer A alone in ANALOG sounds word for word as before ticket 21");
     }
 
+    // DELAY in ANALOG, a new TEMPO under a held note, nothing fed back: a turned one bends the repeats, a tapped
+    // one sounds at once as if it had been there all along (manual p. 50)
+    {
+        const auto after = [](float from, bool tap) {
+            const auto owner = makeProcessor();
+            const auto set = [&](const char* id, float v) { owner->state().getParameter(id)->setValueNotifyingHost(v); };
+            for (const char* id : {"synth.a.delay.on", "synth.a.delay.analog", "synth.a.delay.mix"}) set(id, 1.0f);
+            set("synth.a.delay.feedback", 0.0f);
+            set("synth.a.delay.tempo", from);
+            constexpr int kFrames = 512;
+            owner->prepareToPlay(48000.0, kFrames);
+            juce::AudioBuffer<float> buffer(2, kFrames);
+            std::vector<float> out;
+            for (int block = 0; block < 100; ++block) {
+                juce::MidiBuffer midi;
+                if (block == 0) midi.addEvent(juce::MidiMessage::noteOn(1, 60, 0.9f), 0);
+                if (block == 90) set("synth.a.delay.tempo", 0.8f);
+                if (block == 90 && tap) owner->delayTapped();
+                buffer.clear();
+                owner->processBlock(buffer, midi);
+                if (block > 90) out.insert(out.end(), buffer.getReadPointer(0), buffer.getReadPointer(0) + kFrames);
+            }
+            return out;
+        };
+        const auto there = after(0.8f, false);
+        const float turned = diff(after(0.7f, false), there), tapped = diff(after(0.7f, true), there);
+        std::cout << "  DELAY in ANALOG, a new time: turned " << turned << " away from it, tapped " << tapped << '\n';
+        check(turned > 0.01f && tapped < 1.0e-6f, "a tap bends no repeat, a turn of TEMPO does");
+    }
+
     // The layers' meters (takeLayerPeak), as the ladders' segments: a note of 40 blocks on the SYNTH
     // layers named, all in ANALOG. `out` is the plugin's own peak over the same blocks.
     {
@@ -1555,11 +1592,6 @@ int main() {
                 if (right != nullptr) right->insert(right->end(), buffer.getReadPointer(1), buffer.getReadPointer(1) + kFrames);
             }
             return out;
-        };
-        const auto diff = [](const std::vector<float>& a, const std::vector<float>& b) {
-            float d = 0.0f;
-            for (std::size_t i = 0; i < a.size(); ++i) d = std::max(d, std::fabs(a[i] - b[i]));
-            return d;
         };
         const auto peak = [](const std::vector<float>& a) {
             float p = 0.0f;

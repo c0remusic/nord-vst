@@ -718,15 +718,15 @@ grand, an upright or an electric piano of family 0 reads record +0x7A instead of
 per-note byte, and record +0x7B under SOFT RELEASE (corrected 2026-12-16 on 108
 key-ups of `tools/ns4_keyup_oracle.py damper`: the first captures were of sounds
 whose two bytes agree). The notes from body +0x40D up have no damper and no key-up
-stroke. Under SOFT RELEASE the key-up voice takes the trim at body +0x5A2. The held rate F17 comes from
-record +0x44 ahead of the loop, and is the u24 at record +0x37 (Q23, no pitch in it) past the loop's
-start (2026-12-16: the ARM sends both, DM `0x9252C` and `0x9252B`; until then a held note fell at the first
+stroke. Under SOFT RELEASE the key-up voice takes the trim at body +0x5A2. The held rate F17 is,
+ahead of the loop, the u24 (Q23) at record +0x3F + 4 min(root - note + 1, 13) (`0xC00A9114`; the i16 at
++0x44, scaled by the pitch until 2026-12-22, is the root's own word there), and the u24 at record +0x37
+(no pitch in it) past the loop's start (2026-12-16: the ARM sends both, DM `0x9252C` and `0x9252B`; until then a held note fell at the first
 alone, too slowly on its loop, and an undamped note whose first rate is 1 never ended). Still open: what sets
 ctx +0x48 to 2, which halves the loop's fall (`0xC00A8658`); when the Stage 4 gives up a looped voice: the SMP
 ends one only at the end of a stroke without a loop, and the ARM's allocation ranks voices by the level it reads
 back (`0xC00B6B34`), so the plugin's end 100 dB down is its own (ASSUMED); the release of family 1 (DX RubbaTines, DX7, DigiGrand
-2, EGrand 3, Ital Harpsich 1A, 1B and 1C), which keeps the player's 0.3 s; F17's cents term,
-which leaves 10 of 272 one step off.
+2, EGrand 3, Ital Harpsich 1A, 1B and 1C), which keeps the player's 0.3 s.
 
 **How loud a key-up stroke is, read for 6.x by the firmware** (2026-12-16,
 `source/npno/keyup.hpp`). It follows the held voice down: the ARM reads the voice's

@@ -11,9 +11,10 @@
 //   as FM-I's (fm.h kWaves, waveName). An object's waves past those repeat its last's words, all of
 //   them: the panel lists the distinct ones, a position past them reads the last.
 // - The ten W2 FM categories are those objects, named as the image's browse groups (0xC01D8F18..):
-//   A..E Harmonic, then A..E Inharm, which the ratios confirm by group. Which object is which letter
-//   is ASSUMED (wave2-firmware.md 2.2.76: "inferred"); the routine pairs them: objects k and k + 5
-//   share the variant (wave >> 6) % 5, so the same letter of both groups the same algorithm.
+//   A..E Harmonic, then A..E Inharm. VERIFIED (snapshot after the boot, tools/wave2/w2_browse.py;
+//   wave2-firmware.md 2.2.85): the ARM's own sound list files object k's waves under the k-th of these
+//   names, and lists 25 and 61 of them. Objects k and k + 5 share the variant (wave >> 6) % 5, so the
+//   same letter of both groups the same algorithm.
 #pragma once
 
 #include "synth/fm.h"

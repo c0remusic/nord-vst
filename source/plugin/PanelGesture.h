@@ -112,6 +112,11 @@ struct Focus {
     // The FX-focused layer's COMP reduces now, which the ACTIVE lamp shows (RackLayout.h Lamp::meter):
     // the audio measures it, and the editor sets it.
     bool compActive = false;
+    // FOLLOW FOCUS: a layer's button takes FX FOCUS along. A setting; the editor sets it.
+    bool follow = true;
+    // The section the panel is on: FX FOCUS's (manual p. 48), or while FOLLOW FOCUS is off the one whose layer was
+    // last chosen, which the editor sets.
+    std::string_view section;
     // The list open on the MENU display, which the LIST lamps show (RackLayout.h Lamp::list):
     // "programs", "pianos", "samples", "presets.piano", "presets.synth", or empty; the editor sets it.
     std::string_view list{};
@@ -131,10 +136,10 @@ struct Focus {
     int pianoTimbres = 6;
     // And whether that piano takes SOFT RELEASE (npno::Header::softRelease).
     bool pianoSoftRelease = true;
-    Focus(const char* fxLayer) : fx(fxLayer) {}
+    Focus(const char* fxLayer) : fx(fxLayer), section(fxLayer) {}
     Focus(std::string_view fxLayer, std::string_view synthLayer = "a", std::string_view fxSynthLayer = "a",
           std::string_view pianoLayer = "a", std::string_view fxPianoLayer = "a")
-        : fx(fxLayer), synth(synthLayer), fxSynth(fxSynthLayer), piano(pianoLayer), fxPiano(fxPianoLayer) {}
+        : fx(fxLayer), synth(synthLayer), fxSynth(fxSynthLayer), piano(pianoLayer), fxPiano(fxPianoLayer), section(fxLayer) {}
 };
 
 // `mod2.rate` as `piano.b.mod2.rate` while FX FOCUS lights PIANO and PIANO's FX layer focus is B, as

@@ -410,15 +410,16 @@ int main() {
         g.middle = nordvst::settings::Role::pump;
         g.scale = 3;
         g.folder = "D:/Sons/Nord";
+        g.followFx = false;
         NordVstProcessor::setGlobalSettings(g);
         check(file.existsAsFile(), "written to the settings file");
         NordVstProcessor::setSettingsFile(file);   // read again
-        check(NordVstProcessor::globalSettings() == g, "and read back as written");
+        check(NordVstProcessor::globalSettings() == g && !NordVstProcessor::followsFx(), "and read back as written");
         check(NordVstProcessor::defaultPatchFolder() == juce::File("D:/Sons/Nord"), "the sound folder is the library's");
         check(open->programDirectory() == juce::File("D:/Sons/Nord/Mes programmes"), "and STORE's, in an instance already open");
         file.replaceWithText("<SETTINGS left=\"Banjo\" scale=\"40\"/>");
         NordVstProcessor::setSettingsFile(file);
-        check(NordVstProcessor::globalSettings() == nordvst::settings::Global{}, "what it cannot read gives the defaults");
+        check(NordVstProcessor::globalSettings() == nordvst::settings::Global{} && NordVstProcessor::followsFx(), "what it cannot read, or lacks, gives the defaults");
         check(NordVstProcessor::defaultPatchFolder() == NordVstProcessor::documentsFolder(), "and Documents\\Nord VST");
     }
     std::printf("%s\n", failures == 0 ? "PASS" : "FAIL");

@@ -132,6 +132,7 @@ struct LayerFx {
     bool delayOn = false;
     int delayTempo = 8192;     // kDlyRateClkDiv, 0..16383
     double delayClockBpm = 0.0;   // MST CLK: the Master Clock's tempo; 0, TEMPO runs free
+    int delayTaps = 0;         // TAP/SET's, counted
     int delayFeedback = 64;
     int delayMix = 64;
     int delayEffect = 0;       // Delay's numbering: none, CHOR, VIBE, ENS, FLAM, SPACE
@@ -384,7 +385,8 @@ private:
                 fx.ampMidFreq);
         comp.set(fx.compOn && on[kComp], fx.compAmount);
         delay.set(fx.delayOn && on[kDelay], fx.delayTempo, fx.delayFeedback, fx.delayMix, fx.delayEffect,
-                  fx.delayVariation, fx.delayFilter, fx.delayPingPong, fx.delayAnalog, fx.delayClockBpm);
+                  fx.delayVariation, fx.delayFilter, fx.delayPingPong, fx.delayAnalog, fx.delayClockBpm,
+                  fx.delayTaps);
         reverb.set(fx.reverbOn && on[kReverb], fx.reverbType, fx.reverbVariation, fx.reverbMix, fx.reverbColor);
     }
 

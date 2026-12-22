@@ -34,7 +34,7 @@
 #include "synth/unison.h"
 #include "synth/wave_level.h"
 
-#include <immintrin.h>
+#include "simd.h"
 
 #include <algorithm>
 #include <chrono>

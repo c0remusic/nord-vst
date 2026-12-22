@@ -153,6 +153,21 @@ int main(int argc, char** argv) {
     if (!instrument.ok) return 1;
     check(!instrument.map.zones.empty(), "zones present");
     check(instrument.map.notes.size() == nordvst::nsmp::kNotes, "128 note rows");
+    {
+        // loadInstrument decodes its strokes on several threads, the largest first: each still
+        // lands in its own slot, as one decoding of its section alone gives it.
+        std::vector<nordvst::nsmp::Section> sections;
+        nordvst::nsmp::loadLayout(bytes, sections);
+        bool same = sections.size() == instrument.strokes.size() && sections.size() > 1;
+        for (std::size_t i = 0; same && i < sections.size(); ++i) {
+            const auto alone = nordvst::nsmp::decodeStroke(nordvst::nsmp::Bytes(bytes).subspan(sections[i].offset, sections[i].size),
+                                                           instrument.container, int(i));
+            const auto& s = instrument.strokes[i];
+            same = s.ok && s.index == alone.index && s.rootKey == alone.rootKey && s.loopStart == alone.loopStart
+                   && s.audio.channels == alone.audio.channels;
+        }
+        check(same, "every stroke in its own slot, as decoded alone");
+    }
 
     nordvst::nsmp::Player player;
     player.prepare(48000.0, 512);

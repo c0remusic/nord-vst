@@ -68,8 +68,9 @@ inline constexpr std::size_t kRecordDamper = 0x7A;
 inline constexpr std::size_t kRecordSoftDamper = 0x7B;
 // The first note with no damper and no key-up stroke (the layer's +0x370, less 1: 0xC00A3D80).
 inline constexpr std::size_t kUndamped = 0x40D;
-// A sustain record's hold decay s, i16: the held voice's F17 (npno/damper.hpp).
-inline constexpr std::size_t kRecordHold = 0x44;
+// A sustain record's hold rates, u24 in Q23 every 4 bytes, from a semitone above its root down to 12
+// under it: the held voice's F17 (npno/damper.hpp).
+inline constexpr std::size_t kRecordHold = 0x3F;
 // Its rate on the loop, u24 in Q23: F17 there (npno/damper.hpp).
 inline constexpr std::size_t kRecordLoopRate = 0x37;
 // The sound's class (nd-matrix-1's file byte 0x44): 4 Clav, 5 grand, 6
@@ -99,7 +100,7 @@ struct Record {
     std::uint32_t rate = 0;
     int damper = 0;
     int softDamper = 0;
-    int hold = 0;
+    HoldRates holdRates{};
     std::uint32_t loopRate = 0;
 };
 
@@ -139,6 +140,12 @@ inline void fiveRecord(Record& rec, int& last, int soundClass, int rateIndex) {
     if (rec.kind == kRelease) rec.rate = kDamperFactor[std::size_t(std::min(20 + rateIndex, 100))];
 }
 
+// How many bytes from the file's start parseHeader reads, for a body at `body` with `count` records:
+// to the stroke table's end and past it, since the last record's threshold lies in the bytes after it.
+inline std::size_t headerEnd(std::size_t body, int count) {
+    return body + kTable + std::size_t(count) * kRecord + kRecordThreshold + 1 - kRecord;
+}
+
 inline Header parseHeader(Bytes data) {
     Header h;
     h.container = nsmp::parseCbin(data);
@@ -159,9 +166,7 @@ inline Header parseHeader(Bytes data) {
         for (int n = nsmp::u16be(data, b + kKeyCounts + 2 * std::size_t(key)); n > 0; --n)
             roots.push_back(key);
     if (int(roots.size()) != count) return h;
-    // The last record's threshold lies past the table, in the bytes after it.
-    const std::size_t past = kRecordThreshold + 1 - kRecord;
-    if (data.size() < b + kTable + std::size_t(count) * kRecord + past) return h;
+    if (data.size() < headerEnd(b, count)) return h;
 
     h.soundClass = data[b + kSoundClass];
     h.softRelease = data[b + kSoftRelease] != 0;
@@ -202,7 +207,8 @@ inline Header parseHeader(Bytes data) {
         rec.rate = nsmp::u24be(data, r + kRecordRate);
         rec.damper = data[r + kRecordDamper];
         rec.softDamper = data[r + kRecordSoftDamper];
-        rec.hold = std::int16_t(nsmp::u16be(data, r + kRecordHold));
+        for (std::size_t k = 0; k < rec.holdRates.size(); ++k)
+            rec.holdRates[k] = nsmp::u24be(data, r + kRecordHold + 4 * k);
         rec.loopRate = nsmp::u24be(data, r + kRecordLoopRate);
         if (h.five)
             fiveRecord(rec, last[std::size_t(rec.kind & 3)], h.soundClass, data[b + kKeyUpRate + std::size_t(rec.root)]);
@@ -313,7 +319,7 @@ inline PositionTables positionTables(const Header& h, int kind) {
         if (rec.kind == kind && rec.root < 128)
             tables[std::size_t(rec.root)].push_back(
                 {rec.threshold, rec.bound, rec.step, rec.level, rec.rate, rec.index, rec.damper, rec.softDamper,
-                 rec.hold, rec.loopRate});
+                 rec.holdRates, rec.loopRate});
     for (auto& table : tables)
         std::stable_sort(table.begin(), table.end(),
                          [](const auto& a, const auto& b) { return a.velocityLow < b.velocityLow; });
@@ -397,7 +403,7 @@ inline nsmp::Instrument layout(const Header& h) {
             z.bound = rec.velocityLow;
             z.damper = rec.damper;
             z.softDamper = rec.softDamper;
-            z.hold = rec.hold;
+            z.holdRates = rec.holdRates;
             z.loopRate = rec.loopRate;
             inst.map.zones.push_back(z);
             from = to + 1;

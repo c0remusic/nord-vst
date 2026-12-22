@@ -55,6 +55,20 @@ inline constexpr int kFirstW2Fm = kFirstW2Table + w2::kWaveTables, kW2FmCat = 2;
 inline constexpr int kW2Waves = kW2AnalogWaves + w2::kWaveTables + kFmWaves;
 inline constexpr int kSelectableWaves = kFirstW2 + kW2Waves;
 static_assert(kW2Analog[kW2Saw - kFirstW2] == 2, "the saw is bank 0 wave 2");
+// Their names in the Wave 2's sound list, the group first where the name alone is not enough (Basic
+// and Misc go without, as the Stage's MISC). VERIFIED: ctest w2_osc holds them to the list
+// (docs/research/data/wave2/browse.txt, wave2-firmware.md 2.2.85).
+inline constexpr const char* kW2AnalogNames[] = {
+    "Sine", "Triangle", "Saw", "Square", "Pulse 33", "Pulse 10",                                  // 0..5
+    "Shape Triangle", "Shape Saw", "Shape Square", "Shape Sine Pulse",                            // 7..10
+    "Multi Dual Saw", "Multi Triple Saw", "Multi Dual Saw 5th", "Multi Dual Saw 5th+",            // 13..16
+    "Multi Triple Saw 5th+", "Super Saw", "Sync Sine", "Sync Triangle", "Sync Saw",               // 17..21
+    "Sync Square", "Sync Pulse 33", "Sync Pulse 10", "Sync Chop Saw", "Sync Chop Saw 2",          // 22..26
+    "Sync Chop Square", "Shape Sine ESaw", "Shape Sine ESquare", "Shape Sine Saw",                // 27..30
+    "Shape Sine Square", "Shape Sine Squeeze", "Shape Sine Fold", "Shape Half Sine",              // 31, 33..35
+    "Shape Parabolic", "Bell", "White Noise", "Pink Noise", "Super Square", "Super Organ",        // 36..41
+    "Super Bright Saw", "Red Noise", "Super Bright Square"};                                      // 42..44
+static_assert(std::size(kW2AnalogNames) == std::size(kW2Analog));
 // The Wave 2 bank 0 wave of a W2 ANALOG selectedWave.
 [[nodiscard]] constexpr int w2AnalogWave(int wave) { return kW2Analog[wave - kFirstW2]; }
 
@@ -204,15 +218,7 @@ struct WaveNames {
         const auto& w = wave_bank::kWaves[wave - kWaveCount];
         return {"WAVE", wave_bank::kCategories[w.category].name, w.name};
     }
-    if (typeOf(wave) == kTypeW2 && wave < kFirstW2Table) {
-        // The image's oscillator names (0xC01A9A94, and "Saw" at 0xC01D9680) where the wave is plain from
-        // its routine: waves 0..5 in the list's order (wave2-firmware.md 2.2.34), the two noises. The
-        // list's order is not the waves' past 5 (the pointer pool 0xC0017B54 is not a table): the
-        // others by their number.
-        const int n = w2AnalogWave(wave);
-        static constexpr const char* kNames[6] = {"Sine", "Triangle", "Saw", "Square", "Pulse 33", "Pulse 10"};
-        return {"W2", "ANALOG", n < 6 ? kNames[n] : n == 38 ? "White Noise" : n == 39 ? "Pink Noise" : "Wave " + std::to_string(n)};
-    }
+    if (typeOf(wave) == kTypeW2 && wave < kFirstW2Table) return {"W2", "ANALOG", kW2AnalogNames[wave - kFirstW2]};
     if (wave >= kFirstW2Fm) {   // the image's group, the FM type's partial or semitones (its ratio word)
         const FmWave f = fmWave(wave - kFirstW2Fm);
         return {"W2", w2::kFmCategoryNames[fmObject(f)], fm::waveName(f.bank, f.wave)};

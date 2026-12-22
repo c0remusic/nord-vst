@@ -381,15 +381,18 @@ void keyboardSync() {
 
     const auto tapped = [](std::initializer_list<double> at) {
         fx::TapTempo t;
-        std::optional<int> bpm;
-        for (const double ms : at) bpm = t.tap(ms);
-        return bpm.value_or(0);
+        std::optional<double> ms;
+        for (const double now : at) ms = t.tap(now);
+        return ms ? fx::tappedBpm(*ms) : 0;
     };
     check(tapped({0, 500, 1000}) == 0 && tapped({0, 500, 1000, 1500}) == 120, "four taps set the tempo, three do not");
-    check(tapped({0, 480, 1010, 1500, 1980, 2500}) == 120, "each tap more refines it");
+    check(tapped({0, 480, 1010, 1500, 1980, 2480}) == 120 && tapped({0, 1000, 2000, 2500, 3000, 3500, 4000}) == 120,
+          "the mean of the last four intervals");
     check(tapped({0, 500, 1000, 1500, 9000, 9400}) == 0 && tapped({0, 500, 1000, 1500, 9000, 9400, 9800, 10200}) == 150,
           "a pause starts anew");
-    check(tapped({0, 2400, 4800, 7200}) == 30 && tapped({0, 100, 200, 300}) == 240 && tapped({5, 5, 5, 5}) == 0, "held in 30..240");
+    check(tapped({0, 1500, 3000, 4500}) == 40 && tapped({0, 1501, 3002, 4503}) == 0, "the second tap within 1500 ms");
+    check(tapped({0, 200, 700, 1200}) == 150 && tapped({0, 200, 701, 901, 1101}) == 0, "the next ones within twice the mean, or 500 ms");
+    check(tapped({0, 1000, 3000, 6000}) == 30 && tapped({0, 100, 200, 300}) == 240, "held in 30..240");
 }
 
 }  // namespace

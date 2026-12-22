@@ -14,6 +14,10 @@
 // sum (worst 303 times the peak). Ticket 21: MOD 1's type read as its firmware value (no pairing)
 // fails the effects' names.
 // Skips, and passes, without the corpus.
+//
+// With `<part> <parts>` after the files, a run takes every parts-th program of the list from the
+// part-th, so that the parts, run side by side, cover the list between them; what does not go by the
+// list (the bundles, the named programs, the program list) is part 0's.
 
 #include "../source/plugin/PluginProcessor.h"
 #include "../source/plugin/StageImport.h"
@@ -22,10 +26,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <map>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -112,9 +118,14 @@ float peakOf(const std::vector<float>& x) {
 
 int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI juce;
-    if (argc != 4) {
+    if (argc != 4 && argc != 6) {
         std::printf("usage: stage_import_test <content/ns4p> <tests/golden/ns4p_import.tsv> "
-                    "<tests/golden/ns4p_import_fx.tsv>\n");
+                    "<tests/golden/ns4p_import_fx.tsv> [<part> <parts>]\n");
+        return 2;
+    }
+    const int part = argc == 6 ? std::atoi(argv[4]) : 0, parts = argc == 6 ? std::atoi(argv[5]) : 1;
+    if (part < 0 || part >= parts) {
+        std::printf("part %d of %d: no such part\n", part, parts);
         return 2;
     }
     {   // the firmware's name of every Stage 4 wave places back on that wave, and no other name places
@@ -151,12 +162,13 @@ int main(int argc, char** argv) {
     std::string firstFxMiss;
     std::ifstream golden(argv[2]);
     std::string line, last;
-    int programs = 0, loaded = 0, rows = 0, named = 0, silentRight = 0, silent = 0, played = 0, sounded = 0,
+    int listed = 0, programs = 0, loaded = 0, rows = 0, named = 0, silentRight = 0, silent = 0, played = 0, sounded = 0,
         quiet = 0, quietSilent = 0, oscSilent = 0, unheard = 0, onW2 = 0;
     std::string firstMiss;
     std::map<std::string, std::vector<std::string>> together;   // RevK programs: the layers judged playing
     std::map<std::string, bool> spoilt;                          // RevK programs with a layer not judged
     std::map<std::string, bool> noisy;                           // programs with a layer on a noise wave
+    std::set<std::string> others;                                // the programs the other parts take
     while (std::getline(golden, line)) {
         if (line.empty() || line[0] == '#') continue;
         if (line.back() == '\r') line.pop_back();
@@ -165,6 +177,11 @@ int main(int argc, char** argv) {
         for (auto& c : col) std::getline(row, c, '\t');
         const bool first = col[0] != last;
         last = col[0];
+        listed += first;
+        if ((listed - 1) % parts != part) {
+            others.insert(col[0]);
+            continue;
+        }
         programs += first;
         ++rows;
         if (!p.loadProgram(root.getChildFile(juce::String(col[0])))) continue;
@@ -241,19 +258,24 @@ int main(int argc, char** argv) {
             }
         }
     }
-    std::printf("stage programs: %d listed (%d layer rows), %d loaded, %d rows named as the firmware names them, "
-                "%d loaded silent\n", programs, rows, loaded, named, silent);
+    std::printf("stage programs: %d of %d listed (%d layer rows), %d loaded, %d rows named as the firmware names them, "
+                "%d loaded silent\n", programs, listed, rows, loaded, named, silent);
     std::printf("  RevK played alone: %d of %d layers sound; %d of %d silent ones stay silent; %d not judged (LEVEL 0 "
                 "or 1)\n", sounded, played, quiet, quietSilent, unheard);
     if (!firstMiss.empty()) std::printf("  first miss: %s\n", firstMiss.c_str());
-    check(programs == 768 && loaded == programs, "every factory program loads");
+    check(listed == 768 && programs == (listed - part + parts - 1) / parts && loaded == programs,
+          "every factory program loads");
     std::printf("  layers on OSC TYPE W2 after an import: %d\n", onW2);
     check(onW2 == 0, "a Stage 4 program import never selects W2 (wave2-port ticket 88)");
     check(named == rows, "every played layer's wave, VIBRATO and ON are the firmware's, by name");
-    std::printf("  effects: %d of %d played layers named as the firmware's lists name them (%zu golden rows)\n", fxNamed,
-                fxRows, fxGolden.size());
+    // a golden row of no listed program is wanted here, so it fails every part
+    const auto fxWanted = std::count_if(fxGolden.begin(), fxGolden.end(), [&](const auto& row) {
+        return others.count(row.first.substr(0, row.first.find('\t'))) == 0;
+    });
+    std::printf("  effects: %d of %d played layers named as the firmware's lists name them (%d golden rows)\n", fxNamed,
+                fxRows, int(fxWanted));
     if (!firstFxMiss.empty()) std::printf("  first effects miss: %s\n", firstFxMiss.c_str());
-    check(fxRows == int(fxGolden.size()) && fxNamed == fxRows,
+    check(fxRows == int(fxWanted) && fxNamed == fxRows,
           "every played layer's effects, GROUP, GLOBAL and FX focus are the firmware's, by name");
     std::printf("  oscillator layers loaded silent: %d, %d of them on a wave the panel lacks\n", oscSilent, silentRight);
     check(silentRight == oscSilent, "an oscillator layer loads silent only on a wave the panel lacks");
@@ -317,6 +339,10 @@ int main(int argc, char** argv) {
                 worstName.c_str(), noise);
     check(pairs > 0 && triples > 0 && held == pairs + triples,
           "two and three layers together are each layer's own render, to 1e-4 of the peak");
+    if (part != 0) {
+        std::printf("%s\n", failures == 0 ? "PASS" : "FAILED");
+        return failures == 0 ? 0 : 1;
+    }
     // The sound bundles' programs (content/programs keeps a copy of what tools/ns4pbundle_extract.py
     // writes to the patch folder; their pianos and samples are in content/piano and content/samples):
     // each opens, and finds the sample every SAMPLES layer it plays names, and the piano its scene

@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.22)
 
+# macOS 11: the first with Apple silicon, and the first whose libc++ has std::atomic wait / notify
+# (synth/group_pool.h). Read only on Apple, and only before project().
+set(CMAKE_OSX_DEPLOYMENT_TARGET 11.0 CACHE STRING "Minimum macOS")
+
 project(NordVST VERSION 0.1.0 LANGUAGES C CXX)   # C: JUCE 9 builds its bundled zlib, libpng and libjpeg as C
 
 # The map pins C++20 for this effort. Unlike tuple-vst there is no licence
@@ -19,6 +23,21 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # The plugin is personal, built for the machine it runs on (AVX2 since 2013).
 if(MSVC)
     add_compile_options(/arch:AVX2 /fp:precise)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")   # clang-cl reads /fp:precise as contraction on
+        add_compile_options(/clang:-ffp-contract=off)
+    endif()
+elseif(APPLE)
+    # One bundle for both Macs (CMAKE_OSX_ARCHITECTURES "arm64;x86_64"): the AVX2 flags go to the
+    # x86_64 slice alone, the arm64 one runs the same intrinsics through SIMDe (source/simd.h).
+    # Apple's clang contracts by default (-ffp-contract=on), so it is turned off for both.
+    # -Xarch_ needs an -arch to match, which CMake passes only from CMAKE_OSX_ARCHITECTURES:
+    # unset, it is this machine's.
+    if(NOT CMAKE_OSX_ARCHITECTURES)
+        set(CMAKE_OSX_ARCHITECTURES ${CMAKE_SYSTEM_PROCESSOR})
+    endif()
+    add_compile_options("SHELL:-Xarch_x86_64 -mavx2" "SHELL:-Xarch_x86_64 -mfma" -ffp-contract=off)
+else()
+    add_compile_options(-mavx2 -mfma -ffp-contract=off)
 endif()
 
 # The sample reader is deliberately dependency-free: the Sample section reads
@@ -27,6 +46,19 @@ endif()
 # JUCE build. JUCE arrives when the panel does, not before.
 add_library(nordvst_nsmp INTERFACE)
 target_include_directories(nordvst_nsmp INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/source)
+
+# SIMDe, header-only (MIT), for the arm64 slice of a Mac build (source/simd.h): pinned to a tag,
+# as JUCE is, and fetched on Apple alone, so that a Windows build downloads nothing more.
+if(APPLE)
+    include(FetchContent)
+    FetchContent_Declare(simde
+        GIT_REPOSITORY https://github.com/simd-everywhere/simde.git
+        GIT_TAG v0.8.2
+        GIT_SHALLOW TRUE
+    )
+    FetchContent_MakeAvailable(simde)
+    target_include_directories(nordvst_nsmp INTERFACE ${simde_SOURCE_DIR})
+endif()
 
 # The plugin's version and build commit, for the settings page's ABOUT (tools/build_info.cmake).
 set(NORDVST_BUILD_INFO ${CMAKE_CURRENT_BINARY_DIR}/generated/nordvst_build_info.h)
@@ -130,6 +162,8 @@ target_link_libraries(npno_stream_test PRIVATE nordvst_nsmp Threads::Threads)
 add_test(NAME npno_stream
          COMMAND npno_stream_test
                  "${CMAKE_CURRENT_SOURCE_DIR}/content/piano/Royal Grand 3D XL 6.1.npno")
+# Its verdict is on block times and late voices, so nothing runs beside it.
+set_tests_properties(npno_stream PROPERTIES RUN_SERIAL TRUE)
 
 # A Stage program's PIANO effects and GLOBAL flags, on programs built field by field (ticket 23).
 add_executable(stage_import_fx_test tests/stage_import_fx_test.cpp)
@@ -488,12 +522,17 @@ if(NORDVST_BUILD_PLUGIN)
     )
     FetchContent_MakeAvailable(JUCE)
 
+    set(NORDVST_FORMATS VST3 Standalone)
+    if(APPLE)
+        list(APPEND NORDVST_FORMATS AU)   # Logic hosts Audio Units only
+    endif()
+
     juce_add_plugin(NordVST
         PRODUCT_NAME "Nord VST"
         COMPANY_NAME "personal"
         PLUGIN_MANUFACTURER_CODE Nrdv
         PLUGIN_CODE Nvs1
-        FORMATS VST3 Standalone
+        FORMATS ${NORDVST_FORMATS}
         IS_SYNTH TRUE
         NEEDS_MIDI_INPUT TRUE
         NEEDS_MIDI_OUTPUT FALSE
@@ -907,12 +946,16 @@ if(NORDVST_BUILD_PLUGIN)
     target_link_libraries(stage_import_test
         PRIVATE nordvst_nsmp juce::juce_audio_utils
         PUBLIC juce::juce_recommended_config_flags)
-    add_test(NAME stage_import
-             COMMAND stage_import_test ${CMAKE_CURRENT_SOURCE_DIR}/content/ns4p
-                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/ns4p_import.tsv
-                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/ns4p_import_fx.tsv)
-    # ~28 min of a ~45 min gate: the gate runs it after every other test is green.
-    set_tests_properties(stage_import PROPERTIES LABELS slow)
+    # ~10 min in one run, so in parts, side by side under ctest -j. Labelled slow: -LE slow leaves
+    # them out of a quick run.
+    foreach(part 0 1 2 3)
+        add_test(NAME stage_import_${part}
+                 COMMAND stage_import_test ${CMAKE_CURRENT_SOURCE_DIR}/content/ns4p
+                         ${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/ns4p_import.tsv
+                         ${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/ns4p_import_fx.tsv
+                         ${part} 4)
+        set_tests_properties(stage_import_${part} PROPERTIES LABELS slow)
+    endforeach()
 endif()
 
 # --- a control changes the sound --------------------------------------------
@@ -963,6 +1006,7 @@ if(NORDVST_BUILD_PLUGIN)
         PRIVATE nordvst_nsmp juce::juce_audio_utils
         PUBLIC juce::juce_recommended_config_flags)
     add_test(NAME open_later COMMAND open_later_test)
+    set_tests_properties(open_later PROPERTIES RUN_SERIAL TRUE)   # its verdict compares load times
 
     # The editor repaints only what moved (frameChanges): every parameter's move draws inside the
     # region named for it. Needs content/rack.
@@ -979,6 +1023,7 @@ if(NORDVST_BUILD_PLUGIN)
         PRIVATE nordvst_nsmp juce::juce_audio_utils
         PUBLIC juce::juce_recommended_config_flags)
     add_test(NAME editor_repaint COMMAND editor_repaint_test)
+    set_tests_properties(editor_repaint PROPERTIES RUN_SERIAL TRUE)   # it waits a second for a blink
 
     # The hover text in the window (HoverTip.h): off its part and inside the window at every size, away
     # at a press. Needs content/rack.

@@ -85,6 +85,7 @@ int main() {
             Mem before = mem();
             if (const auto streamed = nordvst::npno::StreamedPiano::open(
                     std::filesystem::path(largest.getFullPathName().toWideCharPointer()))) {
+                streamed->waitLoaded();
                 std::size_t heads = 0;
                 for (const auto& s : streamed->instrument().strokes)
                     for (const auto& ch : s.audio.channels) heads += ch.size() * sizeof(ch[0]);

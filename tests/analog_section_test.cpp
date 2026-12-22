@@ -146,7 +146,7 @@ std::vector<float> played(int workers, bool nudge, int wave = -1) {
 
 // GroupPool runs each job in the caller's MXCSR (FTZ / DAZ), on several threads: jobs long
 // enough for the workers to take some. Returns the jobs that ran in another mode, and in
-// `threads` how many threads ran jobs.
+// `threads` how many threads ran jobs, over all the rounds: on a busy machine the workers can miss one.
 int poolModeOff(int& threads) {
     s::GroupPool pool;
     pool.start(3);
@@ -157,7 +157,9 @@ int poolModeOff(int& threads) {
         unsigned csr[6];
         std::thread::id id[6];
     } seen{};
-    for (int round = 0; round < 20; ++round)
+    int off = 0;
+    std::vector<std::thread::id> ids;
+    for (int round = 0; round < 20; ++round) {
         pool.run(6, [](void* ctx, int i) {
             auto& s = *static_cast<Seen*>(ctx);
             const auto t0 = std::chrono::steady_clock::now();
@@ -165,13 +167,12 @@ int poolModeOff(int& threads) {
             s.csr[i] = _mm_getcsr();
             s.id[i] = std::this_thread::get_id();
         }, &seen);
-    _mm_setcsr(csr);
-    int off = 0;
-    std::vector<std::thread::id> ids;
-    for (int i = 0; i < 6; ++i) {
-        off += seen.csr[i] != want;
-        if (std::find(ids.begin(), ids.end(), seen.id[i]) == ids.end()) ids.push_back(seen.id[i]);
+        for (int i = 0; i < 6; ++i) {
+            off += seen.csr[i] != want;
+            if (std::find(ids.begin(), ids.end(), seen.id[i]) == ids.end()) ids.push_back(seen.id[i]);
+        }
     }
+    _mm_setcsr(csr);
     threads = int(ids.size());
     return off;
 }
@@ -2213,7 +2214,7 @@ int main(int argc, char** argv) {
                 if (s::w2::bank0Wave(w, words) && words.routine != s::w2::Oscillator::Routine::Silent) playable.push_back(w);
             }
             check(std::ranges::equal(playable, s::kW2Analog), "W2 ANALOG lists every bank 0 wave of w2_bank0.h but the silent ones");
-            check(s::waveNames(s::selectedWave(s::kTypeW2, 0, 99)).wave == "Wave 44" && s::waveNames(s::kFirstW2).wave == "Sine",
+            check(s::waveNames(s::selectedWave(s::kTypeW2, 0, 99)).wave == "Super Bright Square" && s::waveNames(s::kFirstW2).wave == "Sine",
                   "the display names W2 ANALOG's first wave and its last, past the end");
         }
         {   // W2 FM (ticket 96): content/wave2/fm_words.bin beside the Stage's image; silent without it
@@ -2400,7 +2401,7 @@ int main(int argc, char** argv) {
     {
         int threads = 0;
         const int off = poolModeOff(threads);
-        std::printf("  worker pool: %d of 6 jobs in another floating-point mode, on %d threads\n", off, threads);
+        std::printf("  worker pool: %d of 120 jobs in another floating-point mode, on %d threads\n", off, threads);
         check(off == 0 && threads > 1, "the workers run each job in the caller's FTZ / DAZ mode");
     }
     // the same under FTZ / DAZ, the plugin's audio-thread mode: the workers take the caller's

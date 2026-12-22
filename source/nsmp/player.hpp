@@ -147,6 +147,9 @@ struct Playback {
 class StrokeStream {
 public:
     virtual ~StrokeStream() = default;
+    // Whether `stroke` may be played now: until it is, the Player touches
+    // neither it nor the instrument's stroke, and a note on it is silent.
+    virtual bool ready(int stroke) = 0;
     // The whole stroke's length; the instrument's vectors hold only its start.
     [[nodiscard]] virtual std::size_t frames(int stroke) const = 0;
     // Voice `voice` (0 .. kMaxVoices - 1) plays `stroke` from its first frame.
@@ -416,6 +419,7 @@ private:
     // `fall` is the gain's factor per sample, 1 but on a `.npno` key-up voice.
     void start(const Zone& zone, int note, KeyOn on, int owner, float gain, Spread spread = {},
                float fall = 1.0f) {
+        if (stream_ && !stream_->ready(zone.stroke)) return;
         const Stroke* stroke = instrument_->strokeFor(zone);
         if (!stroke) return;
 

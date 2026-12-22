@@ -11,7 +11,7 @@
 #include "synth/adr.h"
 #include "synth/adr_lanes.h"
 
-#include <immintrin.h>
+#include "simd.h"
 
 #include <bit>
 #include <cmath>

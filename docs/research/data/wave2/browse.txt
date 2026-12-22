@@ -1,0 +1,517 @@
+Analog       wave   0  Basic        Sine
+Analog       wave   1  Basic        Triangle
+Analog       wave   2  Basic        Saw
+Analog       wave   3  Basic        Square
+Analog       wave   4  Basic        Pulse 33
+Analog       wave   5  Basic        Pulse 10
+Analog       wave   7  Shape        Triangle
+Analog       wave   8  Shape        Saw
+Analog       wave   9  Shape        Square
+Analog       wave  35  Shape        Half Sine
+Analog       wave  36  Shape        Parabolic
+Analog       wave  30  Shape Sine   Saw
+Analog       wave  31  Shape Sine   Square
+Analog       wave  10  Shape Sine   Pulse
+Analog       wave  33  Shape Sine   Squeeze
+Analog       wave  34  Shape Sine   Fold
+Analog       wave  28  Shape Sine   ESaw
+Analog       wave  29  Shape Sine   ESquare
+Analog       wave  13  Multi        Dual Saw
+Analog       wave  15  Multi        Dual Saw 5th
+Analog       wave  16  Multi        Dual Saw 5th+
+Analog       wave  14  Multi        Triple Saw
+Analog       wave  17  Multi        Triple Saw 5th+
+Analog       wave  18  Super        Saw
+Analog       wave  40  Super        Square
+Analog       wave  41  Super        Organ
+Analog       wave  42  Super        Bright Saw
+Analog       wave  44  Super        Bright Square
+Analog       wave  19  Sync         Sine
+Analog       wave  20  Sync         Triangle
+Analog       wave  21  Sync         Saw
+Analog       wave  22  Sync         Square
+Analog       wave  23  Sync         Pulse 33
+Analog       wave  24  Sync         Pulse 10
+Analog       wave  25  Sync         Chop Saw 
+Analog       wave  26  Sync         Chop Saw 2
+Analog       wave  27  Sync         Chop Square
+Analog       wave  38  Misc         White Noise
+Analog       wave  39  Misc         Pink Noise
+Analog       wave  43  Misc         Red Noise
+Analog       wave  37  Misc         Bell
+Wave Tables  wave   0  Organ        Second
+Wave Tables  wave   1  Organ        Third
+Wave Tables  wave   2  Organ        Jimmy Smith
+Wave Tables  wave   3  Organ        Blues
+Wave Tables  wave   4  Organ        Gospel
+Wave Tables  wave   5  Organ        Church
+Wave Tables  wave   6  Organ        Squabble
+Wave Tables  wave   7  Organ        Full Organ
+Wave Tables  wave   8  Organ        Full Organ Plus
+Wave Tables  wave   9  Organ        Principal
+Wave Tables  wave  27  Keys         EPiano 1
+Wave Tables  wave  28  Keys         EPiano 2
+Wave Tables  wave  29  Keys         EPiano 3
+Wave Tables  wave  30  Keys         DX1
+Wave Tables  wave  31  Keys         DX2
+Wave Tables  wave  32  Keys         Full Tines
+Wave Tables  wave  33  Keys         AcPiano
+Wave Tables  wave  36  Keys         Clavinet 1
+Wave Tables  wave  37  Keys         Clavinet 2
+Wave Tables  wave  38  Keys         Clavinet 3
+Wave Tables  wave  16  Digital      2nd-spectra
+Wave Tables  wave  17  Digital      3rd-spectra
+Wave Tables  wave  18  Digital      4th-spectra
+Wave Tables  wave  19  Digital      5th-spectra
+Wave Tables  wave  20  Digital      6th-spectra
+Wave Tables  wave  21  Digital      7th-spectra
+Wave Tables  wave  22  Digital      8th-spectra
+Wave Tables  wave  34  Digital      Ice 1
+Wave Tables  wave  35  Digital      Ice 2
+Wave Tables  wave  39  Digital      Triplets
+Wave Tables  wave  23  Digital      Saw Random
+Wave Tables  wave  24  Digital      Saw Bright
+Wave Tables  wave  25  Digital      Square Bright
+Wave Tables  wave  26  Digital      Saw NoFund
+Wave Tables  wave  40  Bells/Tines  Bell
+Wave Tables  wave  41  Bells/Tines  Bar 1
+Wave Tables  wave  42  Bells/Tines  Bar 2
+Wave Tables  wave  43  Bells/Tines  Tines
+Wave Tables  wave  44  Bells/Tines  Marimba
+Wave Tables  wave  45  Bells/Tines  Tubular Bells
+Wave Tables  wave  10  Acoustic     Flute 1
+Wave Tables  wave  11  Acoustic     Flute 2
+Wave Tables  wave  12  Acoustic     Clarinet 1
+Wave Tables  wave  13  Acoustic     Clarinet 2
+Wave Tables  wave  14  Acoustic     Alto Sax
+Wave Tables  wave  15  Acoustic     Tenor Sax
+FM           wave   0  A Harmonic   Partial 0.5
+FM           wave   1  A Harmonic   Partial 1
+FM           wave   2  A Harmonic   Partial 2
+FM           wave   3  A Harmonic   Partial 3
+FM           wave   4  A Harmonic   Partial 4
+FM           wave   5  A Harmonic   Partial 5
+FM           wave   6  A Harmonic   Partial 6
+FM           wave   7  A Harmonic   Partial 7
+FM           wave   8  A Harmonic   Partial 8
+FM           wave   9  A Harmonic   Partial 9
+FM           wave  10  A Harmonic   Partial 10
+FM           wave  11  A Harmonic   Partial 11
+FM           wave  12  A Harmonic   Partial 12
+FM           wave  13  A Harmonic   Partial 13
+FM           wave  14  A Harmonic   Partial 14
+FM           wave  15  A Harmonic   Partial 15
+FM           wave  16  A Harmonic   Partial 16
+FM           wave  17  A Harmonic   Partial 17
+FM           wave  18  A Harmonic   Partial 18
+FM           wave  19  A Harmonic   Partial 19
+FM           wave  20  A Harmonic   Partial 20
+FM           wave  21  A Harmonic   Partial 21
+FM           wave  22  A Harmonic   Partial 22
+FM           wave  23  A Harmonic   Partial 23
+FM           wave  24  A Harmonic   Partial 24
+FM           wave  64  B Harmonic   Partial 0.5
+FM           wave  65  B Harmonic   Partial 1
+FM           wave  66  B Harmonic   Partial 2
+FM           wave  67  B Harmonic   Partial 3
+FM           wave  68  B Harmonic   Partial 4
+FM           wave  69  B Harmonic   Partial 5
+FM           wave  70  B Harmonic   Partial 6
+FM           wave  71  B Harmonic   Partial 7
+FM           wave  72  B Harmonic   Partial 8
+FM           wave  73  B Harmonic   Partial 9
+FM           wave  74  B Harmonic   Partial 10
+FM           wave  75  B Harmonic   Partial 11
+FM           wave  76  B Harmonic   Partial 12
+FM           wave  77  B Harmonic   Partial 13
+FM           wave  78  B Harmonic   Partial 14
+FM           wave  79  B Harmonic   Partial 15
+FM           wave  80  B Harmonic   Partial 16
+FM           wave  81  B Harmonic   Partial 17
+FM           wave  82  B Harmonic   Partial 18
+FM           wave  83  B Harmonic   Partial 19
+FM           wave  84  B Harmonic   Partial 20
+FM           wave  85  B Harmonic   Partial 21
+FM           wave  86  B Harmonic   Partial 22
+FM           wave  87  B Harmonic   Partial 23
+FM           wave  88  B Harmonic   Partial 24
+FM           wave 128  C Harmonic   Partial 0.5
+FM           wave 129  C Harmonic   Partial 1
+FM           wave 130  C Harmonic   Partial 2
+FM           wave 131  C Harmonic   Partial 3
+FM           wave 132  C Harmonic   Partial 4
+FM           wave 133  C Harmonic   Partial 5
+FM           wave 134  C Harmonic   Partial 6
+FM           wave 135  C Harmonic   Partial 7
+FM           wave 136  C Harmonic   Partial 8
+FM           wave 137  C Harmonic   Partial 9
+FM           wave 138  C Harmonic   Partial 10
+FM           wave 139  C Harmonic   Partial 11
+FM           wave 140  C Harmonic   Partial 12
+FM           wave 141  C Harmonic   Partial 13
+FM           wave 142  C Harmonic   Partial 14
+FM           wave 143  C Harmonic   Partial 15
+FM           wave 144  C Harmonic   Partial 16
+FM           wave 145  C Harmonic   Partial 17
+FM           wave 146  C Harmonic   Partial 18
+FM           wave 147  C Harmonic   Partial 19
+FM           wave 148  C Harmonic   Partial 20
+FM           wave 149  C Harmonic   Partial 21
+FM           wave 150  C Harmonic   Partial 22
+FM           wave 151  C Harmonic   Partial 23
+FM           wave 152  C Harmonic   Partial 24
+FM           wave 192  D Harmonic   Partial 0.5
+FM           wave 193  D Harmonic   Partial 1
+FM           wave 194  D Harmonic   Partial 2
+FM           wave 195  D Harmonic   Partial 3
+FM           wave 196  D Harmonic   Partial 4
+FM           wave 197  D Harmonic   Partial 5
+FM           wave 198  D Harmonic   Partial 6
+FM           wave 199  D Harmonic   Partial 7
+FM           wave 200  D Harmonic   Partial 8
+FM           wave 201  D Harmonic   Partial 9
+FM           wave 202  D Harmonic   Partial 10
+FM           wave 203  D Harmonic   Partial 11
+FM           wave 204  D Harmonic   Partial 12
+FM           wave 205  D Harmonic   Partial 13
+FM           wave 206  D Harmonic   Partial 14
+FM           wave 207  D Harmonic   Partial 15
+FM           wave 208  D Harmonic   Partial 16
+FM           wave 209  D Harmonic   Partial 17
+FM           wave 210  D Harmonic   Partial 18
+FM           wave 211  D Harmonic   Partial 19
+FM           wave 212  D Harmonic   Partial 20
+FM           wave 213  D Harmonic   Partial 21
+FM           wave 214  D Harmonic   Partial 22
+FM           wave 215  D Harmonic   Partial 23
+FM           wave 216  D Harmonic   Partial 24
+FM           wave 256  E Harmonic   Partial 0.5
+FM           wave 257  E Harmonic   Partial 1
+FM           wave 258  E Harmonic   Partial 2
+FM           wave 259  E Harmonic   Partial 3
+FM           wave 260  E Harmonic   Partial 4
+FM           wave 261  E Harmonic   Partial 5
+FM           wave 262  E Harmonic   Partial 6
+FM           wave 263  E Harmonic   Partial 7
+FM           wave 264  E Harmonic   Partial 8
+FM           wave 265  E Harmonic   Partial 9
+FM           wave 266  E Harmonic   Partial 10
+FM           wave 267  E Harmonic   Partial 11
+FM           wave 268  E Harmonic   Partial 12
+FM           wave 269  E Harmonic   Partial 13
+FM           wave 270  E Harmonic   Partial 14
+FM           wave 271  E Harmonic   Partial 15
+FM           wave 272  E Harmonic   Partial 16
+FM           wave 273  E Harmonic   Partial 17
+FM           wave 274  E Harmonic   Partial 18
+FM           wave 275  E Harmonic   Partial 19
+FM           wave 276  E Harmonic   Partial 20
+FM           wave 277  E Harmonic   Partial 21
+FM           wave 278  E Harmonic   Partial 22
+FM           wave 279  E Harmonic   Partial 23
+FM           wave 280  E Harmonic   Partial 24
+FM           wave 320  A Inharm     Pitch -12
+FM           wave 321  A Inharm     Pitch -11
+FM           wave 322  A Inharm     Pitch -10
+FM           wave 323  A Inharm     Pitch -9
+FM           wave 324  A Inharm     Pitch -8
+FM           wave 325  A Inharm     Pitch -7
+FM           wave 326  A Inharm     Pitch -6
+FM           wave 327  A Inharm     Pitch -5
+FM           wave 328  A Inharm     Pitch -4
+FM           wave 329  A Inharm     Pitch -3
+FM           wave 330  A Inharm     Pitch -2
+FM           wave 331  A Inharm     Pitch -1
+FM           wave 332  A Inharm     Pitch 0
+FM           wave 333  A Inharm     Pitch 1
+FM           wave 334  A Inharm     Pitch 2
+FM           wave 335  A Inharm     Pitch 3
+FM           wave 336  A Inharm     Pitch 4
+FM           wave 337  A Inharm     Pitch 5
+FM           wave 338  A Inharm     Pitch 6
+FM           wave 339  A Inharm     Pitch 7
+FM           wave 340  A Inharm     Pitch 8
+FM           wave 341  A Inharm     Pitch 9
+FM           wave 342  A Inharm     Pitch 10
+FM           wave 343  A Inharm     Pitch 11
+FM           wave 344  A Inharm     Pitch 12
+FM           wave 345  A Inharm     Pitch 13
+FM           wave 346  A Inharm     Pitch 14
+FM           wave 347  A Inharm     Pitch 15
+FM           wave 348  A Inharm     Pitch 16
+FM           wave 349  A Inharm     Pitch 17
+FM           wave 350  A Inharm     Pitch 18
+FM           wave 351  A Inharm     Pitch 19
+FM           wave 352  A Inharm     Pitch 20
+FM           wave 353  A Inharm     Pitch 21
+FM           wave 354  A Inharm     Pitch 22
+FM           wave 355  A Inharm     Pitch 23
+FM           wave 356  A Inharm     Pitch 24
+FM           wave 357  A Inharm     Pitch 25
+FM           wave 358  A Inharm     Pitch 26
+FM           wave 359  A Inharm     Pitch 27
+FM           wave 360  A Inharm     Pitch 28
+FM           wave 361  A Inharm     Pitch 29
+FM           wave 362  A Inharm     Pitch 30
+FM           wave 363  A Inharm     Pitch 31
+FM           wave 364  A Inharm     Pitch 32
+FM           wave 365  A Inharm     Pitch 33
+FM           wave 366  A Inharm     Pitch 34
+FM           wave 367  A Inharm     Pitch 35
+FM           wave 368  A Inharm     Pitch 36
+FM           wave 369  A Inharm     Pitch 37
+FM           wave 370  A Inharm     Pitch 38
+FM           wave 371  A Inharm     Pitch 39
+FM           wave 372  A Inharm     Pitch 40
+FM           wave 373  A Inharm     Pitch 41
+FM           wave 374  A Inharm     Pitch 42
+FM           wave 375  A Inharm     Pitch 43
+FM           wave 376  A Inharm     Pitch 44
+FM           wave 377  A Inharm     Pitch 45
+FM           wave 378  A Inharm     Pitch 46
+FM           wave 379  A Inharm     Pitch 47
+FM           wave 380  A Inharm     Pitch 48
+FM           wave 384  B Inharm     Pitch -12
+FM           wave 385  B Inharm     Pitch -11
+FM           wave 386  B Inharm     Pitch -10
+FM           wave 387  B Inharm     Pitch -9
+FM           wave 388  B Inharm     Pitch -8
+FM           wave 389  B Inharm     Pitch -7
+FM           wave 390  B Inharm     Pitch -6
+FM           wave 391  B Inharm     Pitch -5
+FM           wave 392  B Inharm     Pitch -4
+FM           wave 393  B Inharm     Pitch -3
+FM           wave 394  B Inharm     Pitch -2
+FM           wave 395  B Inharm     Pitch -1
+FM           wave 396  B Inharm     Pitch 0
+FM           wave 397  B Inharm     Pitch 1
+FM           wave 398  B Inharm     Pitch 2
+FM           wave 399  B Inharm     Pitch 3
+FM           wave 400  B Inharm     Pitch 4
+FM           wave 401  B Inharm     Pitch 5
+FM           wave 402  B Inharm     Pitch 6
+FM           wave 403  B Inharm     Pitch 7
+FM           wave 404  B Inharm     Pitch 8
+FM           wave 405  B Inharm     Pitch 9
+FM           wave 406  B Inharm     Pitch 10
+FM           wave 407  B Inharm     Pitch 11
+FM           wave 408  B Inharm     Pitch 12
+FM           wave 409  B Inharm     Pitch 13
+FM           wave 410  B Inharm     Pitch 14
+FM           wave 411  B Inharm     Pitch 15
+FM           wave 412  B Inharm     Pitch 16
+FM           wave 413  B Inharm     Pitch 17
+FM           wave 414  B Inharm     Pitch 18
+FM           wave 415  B Inharm     Pitch 19
+FM           wave 416  B Inharm     Pitch 20
+FM           wave 417  B Inharm     Pitch 21
+FM           wave 418  B Inharm     Pitch 22
+FM           wave 419  B Inharm     Pitch 23
+FM           wave 420  B Inharm     Pitch 24
+FM           wave 421  B Inharm     Pitch 25
+FM           wave 422  B Inharm     Pitch 26
+FM           wave 423  B Inharm     Pitch 27
+FM           wave 424  B Inharm     Pitch 28
+FM           wave 425  B Inharm     Pitch 29
+FM           wave 426  B Inharm     Pitch 30
+FM           wave 427  B Inharm     Pitch 31
+FM           wave 428  B Inharm     Pitch 32
+FM           wave 429  B Inharm     Pitch 33
+FM           wave 430  B Inharm     Pitch 34
+FM           wave 431  B Inharm     Pitch 35
+FM           wave 432  B Inharm     Pitch 36
+FM           wave 433  B Inharm     Pitch 37
+FM           wave 434  B Inharm     Pitch 38
+FM           wave 435  B Inharm     Pitch 39
+FM           wave 436  B Inharm     Pitch 40
+FM           wave 437  B Inharm     Pitch 41
+FM           wave 438  B Inharm     Pitch 42
+FM           wave 439  B Inharm     Pitch 43
+FM           wave 440  B Inharm     Pitch 44
+FM           wave 441  B Inharm     Pitch 45
+FM           wave 442  B Inharm     Pitch 46
+FM           wave 443  B Inharm     Pitch 47
+FM           wave 444  B Inharm     Pitch 48
+FM           wave 448  C Inharm     Pitch -12
+FM           wave 449  C Inharm     Pitch -11
+FM           wave 450  C Inharm     Pitch -10
+FM           wave 451  C Inharm     Pitch -9
+FM           wave 452  C Inharm     Pitch -8
+FM           wave 453  C Inharm     Pitch -7
+FM           wave 454  C Inharm     Pitch -6
+FM           wave 455  C Inharm     Pitch -5
+FM           wave 456  C Inharm     Pitch -4
+FM           wave 457  C Inharm     Pitch -3
+FM           wave 458  C Inharm     Pitch -2
+FM           wave 459  C Inharm     Pitch -1
+FM           wave 460  C Inharm     Pitch 0
+FM           wave 461  C Inharm     Pitch 1
+FM           wave 462  C Inharm     Pitch 2
+FM           wave 463  C Inharm     Pitch 3
+FM           wave 464  C Inharm     Pitch 4
+FM           wave 465  C Inharm     Pitch 5
+FM           wave 466  C Inharm     Pitch 6
+FM           wave 467  C Inharm     Pitch 7
+FM           wave 468  C Inharm     Pitch 8
+FM           wave 469  C Inharm     Pitch 9
+FM           wave 470  C Inharm     Pitch 10
+FM           wave 471  C Inharm     Pitch 11
+FM           wave 472  C Inharm     Pitch 12
+FM           wave 473  C Inharm     Pitch 13
+FM           wave 474  C Inharm     Pitch 14
+FM           wave 475  C Inharm     Pitch 15
+FM           wave 476  C Inharm     Pitch 16
+FM           wave 477  C Inharm     Pitch 17
+FM           wave 478  C Inharm     Pitch 18
+FM           wave 479  C Inharm     Pitch 19
+FM           wave 480  C Inharm     Pitch 20
+FM           wave 481  C Inharm     Pitch 21
+FM           wave 482  C Inharm     Pitch 22
+FM           wave 483  C Inharm     Pitch 23
+FM           wave 484  C Inharm     Pitch 24
+FM           wave 485  C Inharm     Pitch 25
+FM           wave 486  C Inharm     Pitch 26
+FM           wave 487  C Inharm     Pitch 27
+FM           wave 488  C Inharm     Pitch 28
+FM           wave 489  C Inharm     Pitch 29
+FM           wave 490  C Inharm     Pitch 30
+FM           wave 491  C Inharm     Pitch 31
+FM           wave 492  C Inharm     Pitch 32
+FM           wave 493  C Inharm     Pitch 33
+FM           wave 494  C Inharm     Pitch 34
+FM           wave 495  C Inharm     Pitch 35
+FM           wave 496  C Inharm     Pitch 36
+FM           wave 497  C Inharm     Pitch 37
+FM           wave 498  C Inharm     Pitch 38
+FM           wave 499  C Inharm     Pitch 39
+FM           wave 500  C Inharm     Pitch 40
+FM           wave 501  C Inharm     Pitch 41
+FM           wave 502  C Inharm     Pitch 42
+FM           wave 503  C Inharm     Pitch 43
+FM           wave 504  C Inharm     Pitch 44
+FM           wave 505  C Inharm     Pitch 45
+FM           wave 506  C Inharm     Pitch 46
+FM           wave 507  C Inharm     Pitch 47
+FM           wave 508  C Inharm     Pitch 48
+FM           wave 512  D Inharm     Pitch -12
+FM           wave 513  D Inharm     Pitch -11
+FM           wave 514  D Inharm     Pitch -10
+FM           wave 515  D Inharm     Pitch -9
+FM           wave 516  D Inharm     Pitch -8
+FM           wave 517  D Inharm     Pitch -7
+FM           wave 518  D Inharm     Pitch -6
+FM           wave 519  D Inharm     Pitch -5
+FM           wave 520  D Inharm     Pitch -4
+FM           wave 521  D Inharm     Pitch -3
+FM           wave 522  D Inharm     Pitch -2
+FM           wave 523  D Inharm     Pitch -1
+FM           wave 524  D Inharm     Pitch 0
+FM           wave 525  D Inharm     Pitch 1
+FM           wave 526  D Inharm     Pitch 2
+FM           wave 527  D Inharm     Pitch 3
+FM           wave 528  D Inharm     Pitch 4
+FM           wave 529  D Inharm     Pitch 5
+FM           wave 530  D Inharm     Pitch 6
+FM           wave 531  D Inharm     Pitch 7
+FM           wave 532  D Inharm     Pitch 8
+FM           wave 533  D Inharm     Pitch 9
+FM           wave 534  D Inharm     Pitch 10
+FM           wave 535  D Inharm     Pitch 11
+FM           wave 536  D Inharm     Pitch 12
+FM           wave 537  D Inharm     Pitch 13
+FM           wave 538  D Inharm     Pitch 14
+FM           wave 539  D Inharm     Pitch 15
+FM           wave 540  D Inharm     Pitch 16
+FM           wave 541  D Inharm     Pitch 17
+FM           wave 542  D Inharm     Pitch 18
+FM           wave 543  D Inharm     Pitch 19
+FM           wave 544  D Inharm     Pitch 20
+FM           wave 545  D Inharm     Pitch 21
+FM           wave 546  D Inharm     Pitch 22
+FM           wave 547  D Inharm     Pitch 23
+FM           wave 548  D Inharm     Pitch 24
+FM           wave 549  D Inharm     Pitch 25
+FM           wave 550  D Inharm     Pitch 26
+FM           wave 551  D Inharm     Pitch 27
+FM           wave 552  D Inharm     Pitch 28
+FM           wave 553  D Inharm     Pitch 29
+FM           wave 554  D Inharm     Pitch 30
+FM           wave 555  D Inharm     Pitch 31
+FM           wave 556  D Inharm     Pitch 32
+FM           wave 557  D Inharm     Pitch 33
+FM           wave 558  D Inharm     Pitch 34
+FM           wave 559  D Inharm     Pitch 35
+FM           wave 560  D Inharm     Pitch 36
+FM           wave 561  D Inharm     Pitch 37
+FM           wave 562  D Inharm     Pitch 38
+FM           wave 563  D Inharm     Pitch 39
+FM           wave 564  D Inharm     Pitch 40
+FM           wave 565  D Inharm     Pitch 41
+FM           wave 566  D Inharm     Pitch 42
+FM           wave 567  D Inharm     Pitch 43
+FM           wave 568  D Inharm     Pitch 44
+FM           wave 569  D Inharm     Pitch 45
+FM           wave 570  D Inharm     Pitch 46
+FM           wave 571  D Inharm     Pitch 47
+FM           wave 572  D Inharm     Pitch 48
+FM           wave 576  E Inharm     Pitch -12
+FM           wave 577  E Inharm     Pitch -11
+FM           wave 578  E Inharm     Pitch -10
+FM           wave 579  E Inharm     Pitch -9
+FM           wave 580  E Inharm     Pitch -8
+FM           wave 581  E Inharm     Pitch -7
+FM           wave 582  E Inharm     Pitch -6
+FM           wave 583  E Inharm     Pitch -5
+FM           wave 584  E Inharm     Pitch -4
+FM           wave 585  E Inharm     Pitch -3
+FM           wave 586  E Inharm     Pitch -2
+FM           wave 587  E Inharm     Pitch -1
+FM           wave 588  E Inharm     Pitch 0
+FM           wave 589  E Inharm     Pitch 1
+FM           wave 590  E Inharm     Pitch 2
+FM           wave 591  E Inharm     Pitch 3
+FM           wave 592  E Inharm     Pitch 4
+FM           wave 593  E Inharm     Pitch 5
+FM           wave 594  E Inharm     Pitch 6
+FM           wave 595  E Inharm     Pitch 7
+FM           wave 596  E Inharm     Pitch 8
+FM           wave 597  E Inharm     Pitch 9
+FM           wave 598  E Inharm     Pitch 10
+FM           wave 599  E Inharm     Pitch 11
+FM           wave 600  E Inharm     Pitch 12
+FM           wave 601  E Inharm     Pitch 13
+FM           wave 602  E Inharm     Pitch 14
+FM           wave 603  E Inharm     Pitch 15
+FM           wave 604  E Inharm     Pitch 16
+FM           wave 605  E Inharm     Pitch 17
+FM           wave 606  E Inharm     Pitch 18
+FM           wave 607  E Inharm     Pitch 19
+FM           wave 608  E Inharm     Pitch 20
+FM           wave 609  E Inharm     Pitch 21
+FM           wave 610  E Inharm     Pitch 22
+FM           wave 611  E Inharm     Pitch 23
+FM           wave 612  E Inharm     Pitch 24
+FM           wave 613  E Inharm     Pitch 25
+FM           wave 614  E Inharm     Pitch 26
+FM           wave 615  E Inharm     Pitch 27
+FM           wave 616  E Inharm     Pitch 28
+FM           wave 617  E Inharm     Pitch 29
+FM           wave 618  E Inharm     Pitch 30
+FM           wave 619  E Inharm     Pitch 31
+FM           wave 620  E Inharm     Pitch 32
+FM           wave 621  E Inharm     Pitch 33
+FM           wave 622  E Inharm     Pitch 34
+FM           wave 623  E Inharm     Pitch 35
+FM           wave 624  E Inharm     Pitch 36
+FM           wave 625  E Inharm     Pitch 37
+FM           wave 626  E Inharm     Pitch 38
+FM           wave 627  E Inharm     Pitch 39
+FM           wave 628  E Inharm     Pitch 40
+FM           wave 629  E Inharm     Pitch 41
+FM           wave 630  E Inharm     Pitch 42
+FM           wave 631  E Inharm     Pitch 43
+FM           wave 632  E Inharm     Pitch 44
+FM           wave 633  E Inharm     Pitch 45
+FM           wave 634  E Inharm     Pitch 46
+FM           wave 635  E Inharm     Pitch 47
+FM           wave 636  E Inharm     Pitch 48

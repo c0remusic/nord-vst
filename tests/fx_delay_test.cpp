@@ -76,6 +76,12 @@ void checkLaws() {
     const int sGood = syncWords(false), sBad = syncWords(true);
     std::snprintf(line, sizeof line, "%d of 512 words differ; one step off: %d differ", sGood, sBad);
     report("sync law", sGood == 0 && sBad > 0, line);
+    // TAP/SET's value of a time, back through the time law, and the firmware's own (run, OS v1.66, 2026-12-22)
+    int off = 0;
+    for (int ms = 20; ms <= 1500; ++ms) off += law::index(law::tapped(ms).value_or(-1)) != double(ms);
+    const bool run = law::tapped(5) == law::kMaxRate && law::tapped(23) == 16072 && law::tapped(29) == 15674 && law::tapped(250) == 11008;
+    std::snprintf(line, sizeof line, "%d of 1481 times come back another", off);
+    report("a tapped time", off == 0 && run && !law::tapped(1501), line);
 }
 
 // The frame an impulse comes back at, TEMPO `v` under a clock of `bpm` (0: free), after a run on `before`.
@@ -315,12 +321,12 @@ void checkProperties() {
 
     // ANALOG glides to a new time only once the line holds something: a host's tempo that comes with its first
     // block finds the repeats in place, one that comes later bends them
-    const auto moved = [&](double from, double to, bool played) {
+    const auto moved = [&](double from, double to, bool played, int taps = 0) {
         fx::Delay d;
-        const auto at = [&](double bpm) { d.set(true, 8192, 60, 127, fx::Delay::kNone, false, fx::Delay::kFilterNone, false, true, bpm); };
-        at(from);
+        const auto at = [&](double bpm, int tapped) { d.set(true, 8192, 0, 127, fx::Delay::kNone, false, fx::Delay::kFilterNone, false, true, bpm, tapped); };
+        at(from, 0);
         if (played) run(d, dry);
-        at(to);
+        at(to, taps);
         std::vector<float> y;
         for (int i = 0; i < 9; ++i) {
             const auto more = run(d, dry);
@@ -328,9 +334,13 @@ void checkProperties() {
         }
         return y;
     };
-    const bool inPlace = moved(120.0, 118.0, false) == moved(118.0, 118.0, false), bends = moved(118.0, 120.0, true) != moved(120.0, 120.0, true);
+    const auto there = moved(120.0, 120.0, true);
+    const bool inPlace = moved(120.0, 118.0, false) == moved(118.0, 118.0, false), bends = moved(118.0, 120.0, true) != there;
     report("ANALOG, a tempo before the first frame", inPlace && bends,
            !inPlace ? "GLIDES over an empty line" : bends ? "in place; a later one glides" : "a later one does NOT glide");
+    // a tapped one is there at once (manual p. 50): the repeats of a unit that had it all along
+    const bool jumps = moved(118.0, 120.0, true, 1) == there;
+    report("ANALOG, a tapped time", jumps, jumps ? "bends no repeat" : "BENDS the repeats");
 }
 
 } // namespace

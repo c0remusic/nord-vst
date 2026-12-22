@@ -98,6 +98,9 @@ inline int heldA(int meter, bool harpsichord) {
     return 5 * std::clamp(-meter, 1, 96);
 }
 
+// A sustain record's hold rates, Q23, one a semitone (damper.hpp).
+using HoldRates = std::array<std::uint32_t, 14>;
+
 // One record of a root's position table, by velocity bound (the loader's
 // table at layer +0x378). The file's threshold byte is the bound's midpoint
 // with the one below, rounded up, on every record of the corpus.
@@ -110,7 +113,7 @@ struct PositionStroke {
     int stroke = -1;         // its record index
     int damper = 0;          // record +0x7A: the damper index (damper.hpp)
     int softDamper = 0;      // record +0x7B: under SOFT RELEASE
-    int hold = 0;            // record +0x44: the hold decay s (damper.hpp)
+    HoldRates holdRates{};   // record +0x3F, 4 bytes apart (damper.hpp)
     std::uint32_t loopRate = 0;  // record +0x37: the loop's rate, Q23 (damper.hpp)
     int zone = -1;           // key-up records: their zone in the instrument's `releaseZones`
 };

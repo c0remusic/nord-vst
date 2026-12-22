@@ -488,9 +488,9 @@ int main() {
     namespace places = nordvst::places;
     const int placeC = places::index(false, 2);
     check(!places::lit(placeC, on.values()), "SYNTH off, C on: C's square dark");
-    on.apply(places::toggled(placeC, on.values()));
+    on.apply(places::toggled(placeC, on.values(), "synth"));
     check(places::lit(placeC, on.values()) && on.raw["synth.section.on"] == 1.0f && on.raw["synth.c.on"] == 1.0f, "clicked: SYNTH on with it");
-    on.apply(places::toggled(placeC, on.values()));
+    on.apply(places::toggled(placeC, on.values(), "synth"));
     check(!places::lit(placeC, on.values()) && on.raw["synth.section.on"] == 1.0f && on.raw["synth.c.on"] == 0.0f, "clicked again: C off, SYNTH still on");
     on.raw["synth.c.on"] = 1.0f;
     const auto& layerA = lamp("synth.a.on", nullptr);
@@ -513,10 +513,63 @@ int main() {
         check(pressed.raw["synth.section.on"] == 1.0f && pressed.raw["synth.a.on"] == 0.0f && pressed.raw["synth.b.on"] == 1.0f && pressed.raw["synth.c.on"] == 0.0f
                   && pressed.raw[p::kSynthFocusParameter] == 1.0f && pressed.raw[p::kFocusParameter] == 1.0f && stays(pressed),
               "B pressed, SYNTH off: SYNTH on with B alone, focused; PIANO as it was");
-        clicked.apply(places::toggled(placeC, off.values()));
+        clicked.apply(places::toggled(placeC, off.values(), "synth"));
         check(clicked.raw["synth.section.on"] == 1.0f && clicked.raw["synth.a.on"] == 0.0f && clicked.raw["synth.c.on"] == 1.0f && clicked.raw[p::kSynthFocusParameter] == 2.0f && stays(clicked), "C's square clicked, SYNTH off: SYNTH on with C alone, focused");
-        chosen.apply(places::choose(placeC));
+        chosen.apply(places::choose(placeC, "synth"));
         check(chosen.raw["synth.section.on"] == 0.0f && chosen.raw["synth.a.on"] == 1.0f && chosen.raw[p::kSynthFocusParameter] == 2.0f, "C chosen on the MENU display: the focus alone");
+    }
+    // FOLLOW FOCUS off: a layer's key, its square and its row on the MENU display leave the effects shown where they
+    // are, FX FOCUS's key pressed again goes to the next layer, and turned on they join the panel (OS v1.66, run)
+    {
+        const auto keyAt = [&](const char* id, const State& s, const p::Focus& f, bool shift = false) {
+            const auto& b = *at(id, r::kButtons);
+            return r::hit((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, s.values(), f, shift);
+        };
+        State s;
+        s.raw["piano.section.on"] = s.raw["piano.b.on"] = s.raw["synth.c.on"] = 1.0f;
+        p::Focus alone("piano");
+        alone.follow = false, alone.section = "synth";
+        const auto shown = [](State& x) { return std::array{x.raw[p::kFocusParameter], x.raw[p::kPianoFxFocusParameter], x.raw[p::kSynthFxFocusParameter]}; };
+        const auto before = shown(s);
+        s.apply(r::press(button("piano.b.on"), s.values(), alone));
+        check(s.raw[p::kPianoFocusParameter] == 1.0f && shown(s) == before, "FOLLOW FOCUS off, PIANO B's key: the panel alone goes to it");
+        s.apply(r::press(button("synth.b.on"), s.values(), alone));
+        check(s.raw["synth.section.on"] == 1.0f && s.raw[p::kSynthFocusParameter] == 1.0f && shown(s) == before, "a key that wakes SYNTH, likewise");
+        s.apply(places::choose(placeC, alone));
+        check(s.raw[p::kSynthFocusParameter] == 2.0f && shown(s) == before, "and C's row");
+        s.raw["synth.section.on"] = 0.0f;
+        s.apply(places::toggled(placeC, s.values(), alone));
+        check(s.raw["synth.section.on"] == 1.0f && shown(s) == before, "and its square");
+        check(places::chosen(alone) == places::index(false, 0) && places::chosen(p::Focus("piano")) == places::index(true, 0), "the MENU display's row is of the section last chosen");
+
+        const auto fxKey = [&](const p::Focus& f) { s.apply(keyAt("layer/B", s, f).edits); };   // SYNTH
+        fxKey(alone);
+        const bool there = shown(s) == std::array{1.0f, 0.0f, 0.0f};
+        fxKey(alone);
+        const bool next = shown(s) == std::array{1.0f, 0.0f, 1.0f};
+        fxKey(alone), fxKey(alone);
+        check(there && next && shown(s) == std::array{1.0f, 0.0f, 0.0f}, "FX FOCUS's key: its section, then each layer in turn");
+        s.raw["synth.fx.group"] = 1.0f;
+        fxKey(alone);
+        s.raw["synth.fx.group"] = 0.0f;
+        fxKey("synth");
+        check(shown(s) == std::array{1.0f, 0.0f, 0.0f}, "nothing under GROUP, nor with FOLLOW FOCUS on");
+
+        const char* follow = "layer/ALL FX OFF";
+        const auto off = keyAt(follow, s, "synth"), back = keyAt(follow, s, alone);
+        check(off.command == r::Command::followFx && off.edits.empty() && back.command == r::Command::followFx, "its key turns it off as it stands, and on");
+        auto joined = s;
+        joined.apply(back.edits);
+        check(shown(joined) == std::array{1.0f, 1.0f, 2.0f}, "on again, the effects shown are those of the panel's layers");
+        joined = s;
+        joined.raw["synth.section.on"] = 0.0f;
+        joined.apply(keyAt(follow, joined, alone).edits);
+        check(shown(joined) == std::array{0.0f, 1.0f, 2.0f}, "of the section that is on");
+        joined.raw["piano.section.on"] = 0.0f;
+        check(keyAt(follow, joined, alone).command == r::Command::none && keyAt(follow, joined, alone).edits.empty(), "with neither on it stays off");
+        const auto& all = byId("layer/ALL FX OFF");
+        const auto shifted = keyAt(follow, s, alone, true);
+        check(shifted.command == r::Command::none && !shifted.edits.empty() && shifted.edits == r::click(all, s.values(), alone), "Shift + the key: ALL FX OFF");
     }
     p::Focus focusC("synth", "c"), focusCDark("synth", "c");
     focusCDark.blinkDark = true;
@@ -623,10 +676,10 @@ int main() {
         const bool out = k.raw["synth.b.filter.on"] == 0.0f && !r::lit(byId("synth/FILTER"), k.values(), onB);
         k.apply(r::press(button("synth.filter.on"), k.values(), onB));
         check(out && r::lit(byId("synth/FILTER"), k.values(), onB) && k.raw.count("synth.a.filter.on") == 0, "FILTER ON's key: layer B's filter off, then on, its lamp with it");
-        k.raw[p::kFocusParameter] = 0.0f;
-        const bool onPiano = r::lit(byId("layer/FOCUS"), k.values(), "piano");
-        k.raw[p::kFocusParameter] = 1.0f;
-        check(onPiano && r::lit(byId("layer/FOCUS"), k.values(), "synth"), "FOLLOW FOCUS is lit on either section");
+        p::Focus alone("piano");
+        alone.follow = false;
+        check(r::lit(byId("layer/FOCUS"), k.values(), "piano") && r::lit(byId("layer/FOCUS"), k.values(), "synth") && !r::lit(byId("layer/FOCUS"), k.values(), alone),
+              "FOLLOW FOCUS's lamp is lit while it is on, on either section");
         // MOD 1's one VARIATION is PED for WAH and PUMP: that lamp or VARIATION's, and a click on the other
         // changes nothing (manual p. 49, patch-nav ticket 23)
         for (const char* type : {"APAN", "TREM", "RM", "AWAH", "WAH", "PUMP"}) {
@@ -778,6 +831,14 @@ int main() {
                 p::Focus paged = b;
                 paged.page = "clock";
                 check(r::lit(lamp, x.values(), paged) && !r::lit(lamp, x.values(), b), "the lamp is lit while it shows");
+            }
+        for (const auto& k : r::kButtons)
+            if (k.action == r::Button::tap) {
+                const auto pressed = [&](bool shift) { return r::hit((k.x0 + k.x1) / 2, (k.y0 + k.y1) / 2, x.values(), p::Focus("synth", "a", "b"), shift); };
+                check(k.id == std::string_view("layer/ANALOG") && pressed(false).command == r::Command::delayTap && pressed(false).edits.empty(),
+                      "DELAY's TAP/SET asks for a tap, and flips nothing");
+                const auto shifted = pressed(true);
+                check(shifted.command == r::Command::none && shifted.edits == std::vector<r::Edit>{{"synth.b.delay.analog", 1.0f}}, "with Shift, for ANALOG");
             }
         x.raw["synth.b.mode"] = 1.0f;
         check(clickWords("synth/LIST 2") == "none", "no samples to list on an ANALOG layer");

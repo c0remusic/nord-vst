@@ -94,7 +94,7 @@
 #include "synth/w2_pitch.h"
 #include "synth/w2_sample_filter_lanes.h"
 
-#include <immintrin.h>
+#include "simd.h"
 
 #include <algorithm>
 #include <cmath>

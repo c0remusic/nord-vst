@@ -29,10 +29,12 @@
 // the clock follows a MIDI clock that runs. ASSUMED: a host that plays is that MIDI clock. Which keys count:
 // the caller's (PluginProcessor.cpp layerKey).
 //
-// TAP (p. 40): four taps or more set the tempo. ASSUMED: it is the mean of the run of taps, a pause of
-// kTapPauseMs starts a new one, and it is rounded and held in the list's 30..240.
+// TAP (p. 40), and DELAY's own (p. 50): one routine in the firmware, 0xC009F67C (VERIFIED run, OS v1.66,
+// 2026-12-22; that its times are ms is read from its arguments, ASSUMED). From the fourth tap on, the mean of the
+// last kKept intervals. A run ends kFirstPauseMs after its first tap; later, after twice the mean, kLeastPauseMs at least.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -96,19 +98,29 @@ private:
 
 class TapTempo {
 public:
-    static constexpr double kTapPauseMs = 2500.0;   // past the two seconds of a tap at 30 bpm
-    // A tap at `ms`: the tempo, from the fourth of a run on.
-    std::optional<int> tap(double ms) {
-        if (taps_ == 0 || ms - last_ > kTapPauseMs) first_ = ms, taps_ = 0;
-        last_ = ms;
-        if (++taps_ < 4 || last_ <= first_) return {};
-        return int(std::lround(std::clamp(60000.0 * (taps_ - 1) / (last_ - first_), double(kSlowestBpm), double(kFastestBpm))));
+    static constexpr double kFirstPauseMs = 1500.0, kLeastPauseMs = 500.0;
+    static constexpr int kNeeded = 3, kKept = 4;   // intervals
+    // A tap at `ms`: the time between taps, in ms, from the fourth of a run on.
+    std::optional<double> tap(double ms) {
+        if (ms - at_[0] > pause_) taps_ = 0;
+        std::copy_backward(at_.begin(), at_.end() - 1, at_.end());
+        at_[0] = ms;
+        const int intervals = std::min(taps_++, kKept);
+        pause_ = kFirstPauseMs;
+        if (intervals == 0) return {};
+        const double mean = (ms - at_[std::size_t(intervals)]) / intervals;
+        pause_ = std::max(kLeastPauseMs, 2.0 * mean);
+        return intervals >= kNeeded ? std::optional(mean) : std::nullopt;
     }
 
 private:
-    double first_ = 0.0, last_ = 0.0;
+    std::array<double, kKept + 1> at_{};   // the last taps, the newest first
+    double pause_ = 0.0;                   // the longest wait for the next one of the run
     int taps_ = 0;
 };
+
+// The Master Clock's tempo of taps `ms` apart, in its list's 30..240.
+inline int tappedBpm(double ms) { return int(std::lround(std::clamp(60000.0 / ms, double(kSlowestBpm), double(kFastestBpm)))); }
 
 namespace clock_law {
 

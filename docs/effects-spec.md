@@ -50,6 +50,11 @@ Rotary Speaker and after each layer's level fader.
 
 **FX FOCUS** follows the last pressed layer button in the Organ, Piano and
 Synth sections. The ORGAN, PIANO and SYNTH focus buttons set it by hand.
+**FOLLOW FOCUS** turns that off and on; the manual does not describe it, and the
+firmware (OS v1.66, run 2026-12-22) keeps it with the system settings, not in the
+program. Off, the layer buttons leave the effects shown alone, and a focus button
+pressed again goes to its section's next layer. Turned on, the effects shown go to
+the layer each section's panel is on.
 
 **The Rotary Speaker is the one exception to per-layer chains.** There is one
 instance per program, with its controls at the far left of the panel. Any

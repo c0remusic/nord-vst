@@ -351,7 +351,7 @@ int main(int argc, char** argv) {
             constexpr double kUpdates = fx::sharc::kFirmwareRateHz / 2.0 / npno::kSampleRate;  // per frame
             const double gain =
                 npno::noteQ23(zone->level, position, s.header.keySum[std::size_t(key)], dynComp, false) / 8388608.0
-                * std::pow(double(npno::holdRate(zone->hold, 0)), double(ahead) * kUpdates)
+                * std::pow(double(npno::holdRate(zone->holdRates, 0)), double(ahead) * kUpdates)
                 * std::pow(double(zone->loopRate) / 8388608.0, double(frame - ahead) * kUpdates);
             int attenuation = 0;
             for (const auto& page : pages)

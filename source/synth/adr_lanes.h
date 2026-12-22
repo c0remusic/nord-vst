@@ -13,7 +13,7 @@
 #include "synth/adr.h"
 #include "synth/lanes.h"
 
-#include <immintrin.h>
+#include "simd.h"
 
 #include <cstdint>
 

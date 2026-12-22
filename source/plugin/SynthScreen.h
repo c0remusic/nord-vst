@@ -17,6 +17,7 @@
 #include "../synth/oscillator.h"
 
 #include <cstdio>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -29,7 +30,7 @@ struct SynthView {
     bool sounds = true;              // the section runs (a host below 44.1 kHz leaves it silent)
     const char* waveError = nullptr; // why the WAVE tables are not there
     const synth::w2::WaveTableImage* w2Tables = nullptr;   // W2 WAVE TABLE's, for their names
-    const synth::w2::FmBank* w2Fm = nullptr;               // W2 FM's words, for whether they sound
+    const synth::w2::FmBank* w2Fm = nullptr;               // W2 FM's words: whether they sound, each wave's routine
     // the focused layer's sample: its name, its Nord category, its place there (from 1) and how
     // many the category has; place 0 when no file of the library is loaded
     std::string sample, group;
@@ -101,6 +102,30 @@ inline void drawWave(Oled& o, const sy::PlayableWave& wave) {
     if (name.ends_with("Noise"))   // any run of bars reads as noise; this one is a fixed word's bits
         for (std::uint32_t i = 0, r = 0x2A6D365Au; i <= std::uint32_t(w); ++i, r = r * 1664525u + 1013904223u)
             o.segment(x + int(i), y + h / 2 - int(r >> 29), x + int(i), y + h / 2 + int(r >> 26 & 7u));
+}
+
+/** A W2 FM wave's operators where a wave's picture goes (w2_osc.h stepFm): A into B and C into D
+    for Fm, A into B into D for FmChain; one row centred on the display, boxes of 9 x 11 dots, an
+    arrow between two boxes 16 apart, a clear dot around each letter. The routine is the one the
+    wave's words run (fm_words.bin), not one read from its letter: which object is which letter is
+    VERIFIED (w2_bank1.h). The ratio is WAVE's value under it, said once (the user, 2026-12-21). */
+inline constexpr int kFmTop = 28, kFmBoxW = 9, kFmBoxH = 11, kFmLetterY = kFmTop + 2;
+inline constexpr std::array<int, 4> kFmPairsX{35, 51, 68, 84};   // A, B, C, D
+inline constexpr std::array<int, 3> kFmChainX{44, 60, 76};       // A, B, D
+inline void drawFm(Oled& o, sy::w2::Oscillator::Routine routine) {
+    const bool chain = routine == sy::w2::Oscillator::Routine::FmChain;
+    const std::span<const int> xs = chain ? std::span<const int>(kFmChainX) : std::span<const int>(kFmPairsX);
+    const std::string_view ops = chain ? "ABD" : "ABCD";
+    constexpr int mid = kFmTop + kFmBoxH / 2;
+    for (std::size_t i = 0; i < xs.size(); ++i) {
+        const int x = xs[i];
+        if (i > 0 && x - xs[i - 1] == 16) {   // the arrow from the box before
+            o.segment(x - 7, mid, x - 3, mid);
+            o.arrow(x - 2, mid, 1, 0);
+        }
+        o.frame({x, kFmTop, x + kFmBoxW - 1, kFmTop + kFmBoxH - 1});
+        o.text(x + kFmBoxW / 2, kFmLetterY, ops.substr(i, 1), true, Align::centre);
+    }
 }
 
 /** A filter type's curve over the axes in the display's left third; fixed per type: FREQ and RES do not move it. */
@@ -309,9 +334,13 @@ private:
             fmPlace(sy::kFirstFm);
             break;
         default:
-            if (fm) fmPlace(sy::kFirstW2Fm);
-            else place = w < sy::kFirstW2Table ? count(w - sy::kFirstW2 + 1, sy::kW2AnalogWaves)
-                                               : count(w - sy::kFirstW2Table + 1, sy::w2::kWaveTables);
+            if (fm) {
+                fmPlace(sy::kFirstW2Fm);
+                if (unavailable == nullptr) drawFm(o_, v_.w2Fm->waves[std::size_t(sy::w2FmWave(w))].routine);
+            } else {
+                place = w < sy::kFirstW2Table ? count(w - sy::kFirstW2 + 1, sy::kW2AnalogWaves)
+                                              : count(w - sy::kFirstW2Table + 1, sy::w2::kWaveTables);
+            }
         }
         if (unavailable != nullptr) {
             o_.frame({0, 25, kWidth - 1, 43});

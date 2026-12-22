@@ -173,6 +173,10 @@ public:
     [[nodiscard]] int keptPattern(int layer) const { return keptPattern_[std::size_t(layer)].load(); }
     void keepPatterns();
 
+    /** DELAY's TAP/SET has set a TEMPO: the delays go to their times at once, where a turn of TEMPO bends
+        ANALOG's repeats (manual p. 50). Call it once the parameter is set. */
+    void delayTapped() { delayTaps_.fetch_add(1, std::memory_order_release); }
+
     /** Every program and section preset, by source (patch-nav ticket 02): the factory in the
         content folder, then `folder`'s (the editor hands patchFolder(), a test its own). Each file's
         head is read once a process, for every instance, and again when its size or time changes; the
@@ -209,7 +213,10 @@ public:
         from the settings file at the first call, written to it by each set. */
     [[nodiscard]] static nordvst::settings::Global globalSettings();
     static void setGlobalSettings(const nordvst::settings::Global&);
-    /** The settings file: the plugin's `%APPDATA%\Nord VST\settings.xml` (a test or a tool has none, and
+    /** Their followFx alone, cheap enough for every frame. */
+    [[nodiscard]] static bool followsFx();
+    /** The settings file: the plugin's `%APPDATA%\Nord VST\settings.xml` (on a Mac, under ~/Library/Application
+        Support; a test or a tool has none, and
         runs on the defaults) unless a test hands its own; read again at once. */
     static void setSettingsFile(const juce::File&);
     /** The output bus of layer `layer` (places::kPlaces' order): 0 the main one. */
@@ -258,8 +265,9 @@ public:
 
     /** Opens `file` as the editor does — a sample, a piano or a section preset into layer `layer` of its
         section (-1 the one focused at the call, wherever the focus goes meanwhile), or a program —
-        with its decoding done on a worker thread first, so the panel keeps painting while a
-        piano's hundreds of MB are read. Then, on the message thread, the ordinary load runs
+        with its decoding done on a worker thread first, so the panel keeps painting while it runs; a
+        piano is only opened there, and plays once swapped in while its strokes decode on threads of their
+        own, a stroke a note asks for first (post-v1 ticket 01). Then, on the message thread, the ordinary load runs
         (loadSample, loadPiano, importStagePreset, loadProgram), finds the decoded sounds and only swaps them in, and
         `done` is called with its result. A sound loaded is heard: its layer comes on, a sample's in
         SAMPLES (the user's decision of 2026-12-16; the manual does not say). A newer call overtakes an older one, whose `done` never
@@ -509,6 +517,7 @@ private:
     std::atomic<float>* bypass_ = nullptr;
     bool hostBypassed_ = false;   // inside processBlockBypassed; audio thread only
     std::atomic<float>* splitOn_ = nullptr;
+    std::atomic<int> delayTaps_{0};
     std::atomic<float>* fxOn_ = nullptr;   // LAYER EFFECTS ON: off, every unit is, whatever its own ON says
     std::atomic<float>* kbHold_ = nullptr;   // KB HOLD, the SYNTH section's
     std::atomic<float>* synthFocus_ = nullptr;   // SYNTH FOCUS: A, B, C

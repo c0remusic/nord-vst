@@ -10,9 +10,8 @@
 //
 //   gain *= F13 * F17;   u = max(c + u * k, 0);   F13 = u
 //
-// with F18 = 1 and F17 the held voice's rate word: ahead of its loop, from its
-// sustain record's hold decay s (i16 at +0x44) and the pitch it plays at
-// (nd-matrix-1 docs/research/piano-attack-oracle.md; holdRate below). The
+// with F18 = 1 and F17 the held voice's rate word: ahead of its loop, its
+// sustain record's own for the note (holdRate below). The
 // loop runs from note-on, not from key-up: F13 is 1 through the hold, so a
 // held voice falls at F17 alone while its key is down (smp-slew.md s6, "Hold
 // decay", VERIFIED; holdDamper below), and the key-up's write changes c, k, u
@@ -23,7 +22,7 @@
 // its loop's start, the second ahead of it (0x1C0A96..0x1C0AA1): the stroke's
 // own sound decays up to there, and the loop, which repeats, has its decay from
 // this rate alone. It is the sustain record's u24 at +0x37, Q23, sent as it is
-// whatever the pitch, where the hold's is scaled by it (halved in its distance
+// whatever the pitch, where the hold's goes by the note (halved in its distance
 // to 1 at ctx +0x48 == 2, 0xC00A8658: not modelled, what sets it is OPEN).
 // EMPIRICAL: all 22,987 looped sustain records of the 82 pianos have it below 1,
 // so every held or undamped note falls to silence; thirteen pianos hold at 1
@@ -83,7 +82,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstdint>
 #include <optional>
 
@@ -153,20 +151,20 @@ struct Damper {
     }
 };
 
-// F17 of a held voice on a sustain record of hold decay `hold`, played
-// `semitones` above the record's root: 1 - 2 round(-hold 2^(semitones / 12)) / 2^24.
-inline float holdRate(int hold, int semitones) {
-    const long d = 2 * std::lround(-double(hold) * std::exp2(double(semitones) / 12.0));
-    return float(1.0 - double(d) / 16777216.0);
-}
-
 // A Q23 word as the float the SMP gets.
 inline float q23(std::uint32_t word) { return float(word) / 8388608.0f; }
+
+// F17 of a held voice `semitones` above its record's root: the record's word min(1 - semitones, 13)
+// (0xC00A9114; ctest npno_damper), so a note further down keeps the one 12 under. None of the 82
+// pianos plays a root more than a semitone up, where the table starts.
+inline float holdRate(const HoldRates& rates, int semitones) {
+    return q23(rates[std::size_t(std::clamp(1 - semitones, 0, int(rates.size()) - 1))]);
+}
 
 // A voice held on `zone` for `note`, from its note-on: F17 alone, the loop's as the file has it.
 inline Damper holdDamper(const nsmp::Zone& zone, int note) {
     Damper d;
-    d.rate = holdRate(zone.hold, note - zone.rootKey);
+    d.rate = holdRate(zone.holdRates, note - zone.rootKey);
     d.loopRate = q23(zone.loopRate);
     return d;
 }

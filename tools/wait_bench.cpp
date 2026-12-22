@@ -1,6 +1,6 @@
 // How long a player waits (v1's criterion 2): a tool, not a test.
 //
-//   nordvst_wait_bench [--runs 10] [--vst3 <plugin.vst3>] [--only <measure>] [--warm] [--profile]
+//   nordvst_wait_bench [--runs 10] [--vst3 <plugin.vst3>] [--program <file>] [--only <measure>] [--warm] [--profile]
 //
 // Each run is a process of its own, so "first" means the first in a host's session. Measured:
 //   create    an instance, the first of the process and the second;
@@ -12,7 +12,9 @@
 //             and a second add, and what stays once both are closed;
 //   change    a click on LIST's down arrow, PAGE and BANK: to the display's paint of the new name, to
 //             the sounds swapped in, and from there to a key's first sound (-1: none in 5 s, the
-//             program has no sound here), blocks of 128 in real time.
+//             program has no sound here), blocks of 128 in real time;
+//   first     with --program: an openLater of that program, to its sounds in and to the keys first heard,
+//             struck again every 8 blocks, and the blocks the load spoiled meanwhile.
 // With --vst3 the first four go through JUCE's VST3 host and the built plugin as well; a host does
 // not see the plugin's paints, so there the editor is timed to its window attached.
 //
@@ -506,6 +508,63 @@ void change(int run, const juce::File& patches) {
     }
 }
 
+// From an openLater of `program`, as a LIST step makes it without the window, to the keys first heard once
+// its sounds are in, in real time on a thread of the highest priority. The keys are struck again every 8 blocks
+// until heard, so a stroke still loading at one strike is heard at a later one. Then 3 s more, to count the
+// blocks the loading spoiled: dropped by the swap lock, or rendered slower than they play.
+void first(const juce::File& program) {
+    NordVstProcessor p;
+    p.prepareToPlay(kRate, kBlock);
+    pump(500);
+    if (cold)   // the whole sound folder, its piano folder included, out of Windows' file cache
+        for (const auto& e : juce::RangedDirectoryIterator(NordVstProcessor::defaultPatchFolder(), true, "*", juce::File::findFiles)) {
+            const HANDLE h = CreateFileW(e.getFile().getFullPathName().toWideCharPointer(), GENERIC_READ,
+                                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_NO_BUFFERING, nullptr);
+            if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+        }
+    constexpr double period = 1000.0 * kBlock / kRate;
+    std::atomic<double> in{0.0}, heard{0.0}, slowest{0.0};
+    std::atomic<int> slow{0};
+    const auto dropped = p.blocksDropped();
+    std::jthread audio([&](std::stop_token stop) {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+        timeBeginPeriod(1);
+        juce::AudioBuffer<float> out(2, kBlock);
+        double next = nowMs();
+        for (int block = 0; !stop.stop_requested(); ++block) {
+            juce::MidiBuffer midi;
+            if (in != 0.0 && heard == 0.0 && block % 8 == 0) {
+                midi = keys(false);
+                midi.addEvents(keys(true), 0, -1, 0);
+            }
+            out.clear();
+            const double t0 = nowMs();
+            p.processBlock(out, midi);
+            const double took = nowMs() - t0;
+            slowest = std::max(slowest.load(), took);
+            if (took > period) ++slow;
+            if (in != 0.0 && heard == 0.0 && out.getMagnitude(0, kBlock) >= kHeard) heard = nowMs();
+            next += period;
+            while (nowMs() < next) Sleep(next - nowMs() > 2.0 ? 1 : 0);
+        }
+        timeEndPeriod(1);
+    });
+    const double from = nowMs();
+    p.openLater(program, [&](bool) { in = nowMs(); });
+    while (heard == 0.0 && nowMs() - from < 20000.0) pump(1);
+    const double end = nowMs() + 3000.0;
+    while (nowMs() < end) pump(10);
+    audio.request_stop();
+    audio.join();
+    result("sounds in", in != 0.0 ? in - from : -1.0);
+    result("first heard", heard != 0.0 ? heard - from : -1.0);
+    result("blocks dropped", double(p.blocksDropped() - dropped));
+    result("blocks slower than they play", double(slow.load()));
+    result("slowest block", slowest);
+    std::printf("  %s: pianos '%s' '%s', samples '%s' '%s' '%s'\n", program.getFileName().toRawUTF8(), p.pianoName(0).toRawUTF8(),
+                p.pianoName(1).toRawUTF8(), p.loadedName(0).toRawUTF8(), p.loadedName(1).toRawUTF8(), p.loadedName(2).toRawUTF8());
+}
+
 // --- through the VST3 ---------------------------------------------------------------
 
 struct Host {
@@ -576,7 +635,7 @@ double busy() {
     return share;
 }
 
-int parent(int runs, const juce::File& vst3, const juce::String& only, bool profile) {
+int parent(int runs, const juce::File& vst3, const juce::File& program, const juce::String& only, bool profile) {
     const auto library = NordVstProcessor::scanPatches({});
     if (NordVstProcessor::availableSamples().isEmpty() || NordVstProcessor::availablePianos().isEmpty() || library.empty())
         return std::printf("content/samples, content/piano and the factory programs are needed\n"), 1;
@@ -594,11 +653,13 @@ int parent(int runs, const juce::File& vst3, const juce::String& only, bool prof
     std::vector<std::string> order;
     std::map<std::string, std::vector<double>> all;
     busy();
-    for (const juce::String what : {"create", "editor", "parts", "recall", "memory", "change", "hosted"}) {
-        if ((what == "hosted" && description == juce::File()) || (only.isNotEmpty() && only != what)) continue;
+    for (const juce::String what : {"create", "editor", "parts", "recall", "memory", "change", "first", "hosted"}) {
+        if ((what == "hosted" && description == juce::File()) || (what == "first" && program == juce::File())
+            || (only.isNotEmpty() && only != what))
+            continue;
         std::vector<double> load;
         for (int run = 0; run < runs; ++run) {
-            const auto state = folder.getChildFile("project" + juce::String(run));
+            const auto state = what == "first" ? program : folder.getChildFile("project" + juce::String(run));
             if (!state.existsAsFile()) {
                 NordVstProcessor p;
                 fillProject(p, run);
@@ -654,7 +715,9 @@ int main(int argc, char** argv) {
     if (args[0] != "--child") {
         const auto vst3 = option("--vst3");
         return parent(option("--runs").isEmpty() ? 10 : std::max(1, option("--runs").getIntValue()),
-                      vst3.isEmpty() ? juce::File() : juce::File::getCurrentWorkingDirectory().getChildFile(vst3), option("--only"), profile);
+                      vst3.isEmpty() ? juce::File() : juce::File::getCurrentWorkingDirectory().getChildFile(vst3),
+                      option("--program").isEmpty() ? juce::File() : juce::File::getCurrentWorkingDirectory().getChildFile(option("--program")),
+                      option("--only"), profile);
     }
     Profiler profiler;
     if (profile) profiler.start();
@@ -667,6 +730,7 @@ int main(int argc, char** argv) {
     else if (what == "recall") recall(state);
     else if (what == "memory") memory(state);
     else if (what == "change") change(run, state.getParentDirectory().getChildFile("patches"));
+    else if (what == "first") first(state);
     else hosted(juce::File(args[4]), state);
     if (profile) profiler.report();
     std::fflush(stdout);

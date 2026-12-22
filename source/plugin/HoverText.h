@@ -7,6 +7,7 @@
 
 #include "RackGesture.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <iterator>
@@ -41,8 +42,8 @@ inline constexpr Text kTexts[] = {
     // --- PIANO ---------------------------------------------------------------------------------------
     {"lamp piano/FX FOCUS", "FX FOCUS : s'allume quand les effets que vous réglez sont ceux du piano."},
     {"key piano/ON;lamp piano/ON", "ON : allume ou éteint toute la section piano. Éteinte, ses voyants de couche le sont aussi ; rallumée ici, elle retrouve ses couches. Une touche déjà tenue sonne jusqu'à ce que vous la lâchiez."},
-    {"fader piano/A", "Volume de la couche A du piano. Maj + glisser pour un réglage fin, double-clic pour revenir au volume de départ."},
-    {"fader piano/B", "Volume de la couche B du piano. Maj + glisser pour un réglage fin, double-clic pour revenir au volume de départ."},
+    {"fader piano/A", "Volume de la couche A du piano. Glissez ou tournez la molette de la souris, Maj pour un réglage fin, double-clic pour revenir au volume de départ."},
+    {"fader piano/B", "Volume de la couche B du piano. Glissez ou tournez la molette de la souris, Maj pour un réglage fin, double-clic pour revenir au volume de départ."},
     {"ladder piano/A", "Le niveau du son qui sort de la couche A du piano."},
     {"ladder piano/B", "Le niveau du son qui sort de la couche B du piano."},
     {"key piano/SUSTPED;lamp piano/A", "ON/OFF : cliquez pour régler la couche A du piano, maintenez pour l'allumer ou l'éteindre. Section éteinte : un clic l'allume avec cette couche seule. Voyant allumé : en marche ; clignotant : réglée à côté de l'autre."},
@@ -68,9 +69,9 @@ inline constexpr Text kTexts[] = {
     // --- SYNTH: layers and keyboard --------------------------------------------------------------------
     {"lamp synth/FX FOCUS", "FX FOCUS : s'allume quand les effets que vous réglez sont ceux du synthé."},
     {"key synth/ON;lamp synth/ON", "ON : allume ou éteint toute la section synthé. Éteinte, ses voyants de couche le sont aussi ; rallumée ici, elle retrouve ses couches. Une touche déjà tenue sonne jusqu'à ce que vous la lâchiez."},
-    {"fader synth/A", "Volume de la couche A du synthé. Maj + glisser pour un réglage fin, double-clic pour revenir au volume de départ."},
-    {"fader synth/B", "Volume de la couche B du synthé. Maj + glisser pour un réglage fin, double-clic pour revenir au volume de départ."},
-    {"fader synth/C", "Volume de la couche C du synthé. Maj + glisser pour un réglage fin, double-clic pour revenir au volume de départ."},
+    {"fader synth/A", "Volume de la couche A du synthé. Glissez ou tournez la molette de la souris, Maj pour un réglage fin, double-clic pour revenir au volume de départ."},
+    {"fader synth/B", "Volume de la couche B du synthé. Glissez ou tournez la molette de la souris, Maj pour un réglage fin, double-clic pour revenir au volume de départ."},
+    {"fader synth/C", "Volume de la couche C du synthé. Glissez ou tournez la molette de la souris, Maj pour un réglage fin, double-clic pour revenir au volume de départ."},
     {"ladder synth/A", "Le niveau du son qui sort de la couche A du synthé."},
     {"ladder synth/B", "Le niveau du son qui sort de la couche B du synthé."},
     {"ladder synth/C", "Le niveau du son qui sort de la couche C du synthé."},
@@ -178,13 +179,13 @@ inline constexpr Text kTexts[] = {
 
     // --- LAYER EFFECTS: FX FOCUS -------------------------------------------------------------------------------------------
     {"key layer/ON;lamp layer/ON 6", "LAYER EFFECTS ON : allume ou éteint tous les effets d'un coup. Chaque effet garde son propre ON."},
-    {"lamp layer/FOCUS", "FOLLOW FOCUS : toujours allumé, les effets affichés suivent la couche que vous choisissez."},
-    {"key layer/ALL FX OFF", "FOLLOW FOCUS : le couper n'est pas encore disponible, les effets affichés suivent toujours la couche que vous choisissez."},
+    {"lamp layer/FOCUS", "FOLLOW FOCUS : allumé, les effets affichés suivent la couche que vous choisissez. Le bouton le coupe et le rallume."},
+    {"key layer/ALL FX OFF", "FOLLOW FOCUS : coupé, les effets affichés restent sur leur couche quand vous en choisissez une autre. Cliquez pour changer. Maj + clic : ALL FX OFF."},
     {"lamp layer/ALL FX OFF", "ALL FX OFF : cliquez pour éteindre tous les effets de la couche que vous réglez. Ce voyant ne s'allume jamais."},
-    {"key layer/SECTION", "FX FOCUS, PIANO : cliquez pour régler les effets du piano."},
+    {"key layer/SECTION", "FX FOCUS, PIANO : cliquez pour régler les effets du piano. Si FOLLOW FOCUS est coupé, cliquez encore pour passer à la couche suivante."},
     {"lamp layer/A 2;lamp layer/B 2", "S'allume quand vous réglez les effets de cette couche du piano. Les deux s'allument quand SECTION est allumé."},
     {"lamp layer/SECTION", "SECTION : allumé, les couches PIANO partagent les mêmes effets. Cliquez pour changer."},
-    {"key layer/B", "FX FOCUS, SYNTH : cliquez pour régler les effets du synthé."},
+    {"key layer/B", "FX FOCUS, SYNTH : cliquez pour régler les effets du synthé. Si FOLLOW FOCUS est coupé, cliquez encore pour passer à la couche suivante."},
     {"lamp layer/A;lamp layer/B;lamp layer/C", "S'allume quand vous réglez les effets de cette couche du synthé. Les trois s'allument quand SECTION est allumé."},
     {"lamp layer/SECTION 2", "SECTION : allumé, les couches SYNTH partagent les mêmes effets. Cliquez pour changer."},
 
@@ -240,7 +241,7 @@ inline constexpr Text kTexts[] = {
     {"key layer/GLOBAL;lamp layer/ON 4", "ON : allume ou éteint DELAY, l'écho. Maj + clic sur le bouton l'applique à toutes les couches à la fois (GLOBAL)."},
     {"knob layer/TEMPO", "TEMPO : le temps entre deux répétitions de l'écho."},
     {"lamp layer/MST CLK 2", "MST CLK : allumé, l'écho suit le tempo général et TEMPO choisit sa division. Cliquez pour changer."},
-    {"key layer/ANALOG;lamp layer/TAP/SET▼", "TAP/SET de DELAY : pas encore disponible. Réglez le temps avec TEMPO, ou allumez MST CLK."},
+    {"key layer/ANALOG;lamp layer/TAP/SET▼", "TAP/SET : cliquez quatre fois ou plus en rythme pour régler le temps de DELAY. Avec MST CLK, les clics choisissent la division du tempo. Maj + clic : ANALOG."},
     {"lamp layer/ANALOG", "ANALOG : allumé, l'écho sonne comme un vieil appareil et change de hauteur quand vous tournez TEMPO. Cliquez pour changer."},
     {"key layer/VARIATION 4;lamp layer/EFFECTS;lamp layer/VIBE;lamp layer/ENS", "EFFECTS : un effet ajouté à chaque répétition de l'écho. Deux voyants ensemble, c'est l'effet écrit entre eux, FLAM ou SPACE ; aucun, l'écho est simple."},
     {"lamp layer/VARIATION", "VARIATION : allumé, une autre version de l'effet choisi dans EFFECTS. Cliquez pour changer."},
@@ -336,6 +337,12 @@ constexpr void eachPart(const Text& t, F f) {
     return {};
 }
 
+/** Whether a text says its part does nothing yet: "X : pas encore disponible". One that only mentions
+    something missing is of a part that works. */
+[[nodiscard]] constexpr bool unbuilt(std::string_view text) {
+    return text.substr(std::min(text.find(" : "), text.size())).starts_with(" : pas encore disponible");
+}
+
 /** Arrow `a`'s id: its selector's and its option's, "-" for the one that has none. */
 [[nodiscard]] inline std::string arrowId(const rack::Arrow& a) {
     return std::string(rack::kSelectors[a.selector].id) + " " + (a.option != nullptr ? a.option : "-");
@@ -390,8 +397,6 @@ struct Part {
     }
     case PartKind::none: break;
     }
-    for (const auto& f : rack::kFaders)
-        if (const auto p = slot(f); in(p)) return p;
     for (const auto& l : rack::kLadders) {   // a segment is 32 pixels from the next
         const Part p{std::string("ladder ") + l.id, l.x[0] - 18.0f, l.y[l.count - 1] - 16.0f, l.x[0] + 18.0f, l.y[0] + 16.0f};
         if (in(p)) return p;

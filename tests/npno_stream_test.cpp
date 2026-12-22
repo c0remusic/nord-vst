@@ -22,8 +22,13 @@
 //      the worst unbuffered read measured on this machine, 229 us); counted,
 //      not zero, at 2 ms a page.
 //   5. Open: every played stroke's head, decoded on several threads, equals
-//      the start of the whole decode; and an open whose caller says after 3
-//      strokes that it no longer wants the piano returns none, early.
+//      the start of the whole decode.
+//   6. A note before its stroke is decoded (post-v1 ticket 01): with the
+//      decoders not started, a chord and its key-ups are silent, counted as early,
+//      read no frame and allocate nothing; once they run, the strokes asked
+//      for are decoded before the rest of the piano. Known-bad, seen once by
+//      hand: the Player without its `ready` check counts no early note, and
+//      decoders deaf to the notes' asking hear the chord only once all is in.
 //
 // Usage:
 //     npno_stream_test <piano.npno>
@@ -149,6 +154,7 @@ struct LockingStream final : nsmp::StrokeStream {
     nsmp::StrokeStream& inner;
     std::mutex& lock;
     LockingStream(nsmp::StrokeStream& s, std::mutex& m) : inner(s), lock(m) {}
+    bool ready(int stroke) override { return inner.ready(stroke); }
     std::size_t frames(int stroke) const override { return inner.frames(stroke); }
     void start(std::size_t voice, int stroke) override { inner.start(voice, stroke); }
     bool read(std::size_t voice, double position, float& l, float& r) override {
@@ -180,13 +186,66 @@ int main(int argc, char** argv) {
     }
     const auto whole = npno::loadInstrument(npno::Bytes(bytes));
     bytes = {};
+    // --- 6. a note before its stroke is decoded ------------------------------------
+    {
+        auto early = npno::StreamedPiano::open(argv[1], npno::kHeadPages, false);
+        if (!early) {
+            std::fprintf(stderr, "cannot load %s\n", argv[1]);
+            return 2;
+        }
+        nsmp::Player p;
+        p.prepare(kRate, kBlock);
+        p.setInstrument(&early->instrument(), early.get());
+        std::vector<Event> chord;
+        for (int note : {48, 52, 55, 60, 64, 67}) chord.push_back({0.0, note, 1});
+        for (int note : {48, 52, 55, 60, 64, 67}) chord.push_back({0.05, note, 0});
+        audioAllocations = 0;
+        const auto r = render(p, chord, 0.2, true);
+        const bool silent = std::all_of(r.left.begin(), r.left.end(), [](float x) { return x == 0.0f; })
+                            && std::all_of(r.right.begin(), r.right.end(), [](float x) { return x == 0.0f; });
+        std::printf("decoders not started: chord %s, %zu early notes, %zu late voices, %zu allocations on the audio side\n",
+                    silent ? "silent" : "heard", early->earlyNotes(), early->lateVoices(), audioAllocations.load());
+        if (!silent) fail("a chord sounded before any stroke was decoded");
+        if (early->earlyNotes() == 0) fail("notes before their strokes were not counted as early");
+        if (early->lateVoices()) fail("a voice read a stroke not decoded yet");
+        if (audioAllocations.load()) fail("the audio side allocated");
+
+        // Struck again every millisecond once the decoders run, until no note of it is early: the
+        // decoders took its strokes first, so few others are decoded by then. In the order alone,
+        // loudest layers first, a chord at velocity 1 waits for most of the piano.
+        if (!early->startDecoding()) {
+            std::fprintf(stderr, "no decoder started\n");
+            return 2;
+        }
+        const auto from = Clock::now();
+        std::size_t then = 0;
+        bool heard = false;
+        while (!early->loaded()) {
+            const auto before = early->earlyNotes();
+            const auto again = render(p, chord, 0.002, false);
+            if (early->earlyNotes() == before) {
+                then = early->decoded();
+                heard = std::any_of(again.left.begin(), again.left.end(), [](float x) { return x != 0.0f; });
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        const double ms = std::chrono::duration<double, std::milli>(Clock::now() - from).count();
+        early->waitLoaded();
+        const double all = std::chrono::duration<double, std::milli>(Clock::now() - from).count();
+        std::printf("decoders running: whole chord %s after %.0f ms, %zu of %zu strokes decoded then; whole piano "
+                    "in after %.0f ms\n", heard ? "heard" : "not heard", ms, then, early->played(), all);
+        if (!heard || then * 4 > early->played()) fail("the strokes a chord asked for were not decoded first");
+    }
+
     auto piano = npno::StreamedPiano::open(argv[1]);
     if (!whole.ok || !piano || !piano->instrument().ok) {
         std::fprintf(stderr, "cannot load %s\n", argv[1]);
         return 2;
     }
+    piano->waitLoaded();
 
-    // --- 5. heads decoded in parallel, and a cancelled open -----------------
+    // --- 5. heads decoded in parallel ------------------------------------------------
     {
         std::size_t heads = 0, bad = 0;
         const auto& got = piano->instrument().strokes;
@@ -201,12 +260,6 @@ int main(int argc, char** argv) {
         }
         std::printf("heads: %zu played strokes, %zu differ from the whole decode\n", heads, bad);
         if (heads == 0 || bad) fail("a streamed head departs from the whole decode");
-
-        std::atomic<std::size_t> asked{0};
-        const auto none = npno::StreamedPiano::open(argv[1], npno::kHeadPages, [&] { return ++asked > 3; });
-        std::printf("cancelled open: %s after %zu of %zu strokes asked\n", none ? "a piano" : "none", asked.load(),
-                    got.size());
-        if (none || asked >= got.size()) fail("an open cancelled after 3 strokes did not stop early");
     }
 
     auto player = [&](bool streamed, nsmp::StrokeStream* stream = nullptr) {

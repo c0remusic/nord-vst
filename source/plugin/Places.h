@@ -48,9 +48,9 @@ inline constexpr int kCount = int(std::size(kPlaces));
 [[nodiscard]] inline bool lit(int place, const rack::Values& value) { return value(sectionOn(place)) > 0.5f && value(kPlaces[place].on) > 0.5f; }
 
 /** A click on its square: off, or on; its section off, what its layer's button does (rack::wake). */
-[[nodiscard]] inline std::vector<rack::Edit> toggled(int place, const rack::Values& value) {
+[[nodiscard]] inline std::vector<rack::Edit> toggled(int place, const rack::Values& value, const panel::Focus& focus) {
     if (lit(place, value)) return {{kPlaces[place].on, 0.0f}};
-    if (value(sectionOn(place)) <= 0.5f) return rack::wake(rack::layerAt(kPlaces[place].on));
+    if (value(sectionOn(place)) <= 0.5f) return rack::wake(rack::layerAt(kPlaces[place].on), focus.follow);
     return {{kPlaces[place].on, 1.0f}};
 }
 
@@ -59,10 +59,10 @@ inline constexpr int kCount = int(std::size(kPlaces));
     return index(piano, (piano ? focus.piano : focus.synth)[0] - 'a');
 }
 
-/** The one the panel is on: its section is FX FOCUS's, which follows the layer buttons (manual p. 48). */
-[[nodiscard]] inline int chosen(const panel::Focus& focus) { return target(focus.fx == "piano", focus); }
+/** The one the panel is on. */
+[[nodiscard]] inline int chosen(const panel::Focus& focus) { return target(focus.section == "piano", focus); }
 
 /** Choosing it: the focus its layer's button gives (RackGesture.h); it turns nothing on. */
-[[nodiscard]] inline std::vector<rack::Edit> choose(int place) { return rack::layerFocus(kPlaces[place].on); }
+[[nodiscard]] inline std::vector<rack::Edit> choose(int place, const panel::Focus& focus) { return rack::layerFocus(kPlaces[place].on, focus.follow); }
 
 }  // namespace nordvst::places

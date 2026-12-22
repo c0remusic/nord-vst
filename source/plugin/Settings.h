@@ -40,6 +40,9 @@ struct Global {
     Role middle = Role::sostenuto;  // CC 66, its middle
     int scale = 1;                  // of kScales
     std::string folder;             // the sound folder; empty: Documents\Nord VST
+    // FOLLOW FOCUS, on its key and no page: a setting of the firmware's too (kFxFollowEnable), off there until
+    // turned on; on here, as the plugin was before the key did anything
+    bool followFx = true;
     bool operator==(const Global&) const = default;
 };
 

@@ -61,12 +61,10 @@ std::unique_ptr<nordvst::nsmp::Instrument> decodeSample(const juce::File& file) 
     return loaded->ok ? std::move(loaded) : nullptr;
 }
 
-// A `.npno` file opened for streaming; nullptr for one that does not read, or once `cancelled`
-// says between two strokes that it is no longer wanted.
-std::unique_ptr<nordvst::npno::StreamedPiano> openPiano(const juce::File& file,
-                                                        const std::function<bool()>& cancelled = {}) {
-    auto loaded = nordvst::npno::StreamedPiano::open(std::filesystem::path(file.getFullPathName().toWideCharPointer()),
-                                                     nordvst::npno::kHeadPages, cancelled);
+// A `.npno` file opened for streaming, its strokes still decoding (StreamedPiano::open); nullptr
+// for one that does not read.
+std::unique_ptr<nordvst::npno::StreamedPiano> openPiano(const juce::File& file) {
+    auto loaded = nordvst::npno::StreamedPiano::open(std::filesystem::path(file.getFullPathName().toWideCharPointer()));
     return loaded && loaded->instrument().ok ? std::move(loaded) : nullptr;
 }
 
@@ -957,6 +955,7 @@ void NordVstProcessor::applyPanel() {
         return table[std::size_t(std::clamp(int(v->load() + 0.5f), 0, int(std::size(table)) - 1))];
     };
     const auto on = [](const std::atomic<float>* v) { return v->load() > 0.5f; };
+    const int delayTaps = delayTaps_.load(std::memory_order_acquire);   // read before the TEMPO it set
     std::array<nordvst::fx::LayerFx, nordvst::fx::Rack::kLayers> fx;
     for (int layer = 0; layer < nordvst::fx::Rack::kLayers; ++layer) {
         // the knobs MORPH moves (a program's, ticket 21), as their 0..127, at the layer's Morph sources
@@ -983,6 +982,7 @@ void NordVstProcessor::applyPanel() {
                           .delayOn = on(d.on),
                           .delayTempo = int(std::lround(std::clamp(knob(d.tempo, layer), 0.0f, 1.0f) * 16383.0f)),
                           .delayClockBpm = on(d.mstclk) ? clock_.bpm : 0.0,
+                          .delayTaps = delayTaps,
                           .delayFeedback = turned(d.feedback), .delayMix = turned(d.mix),
                           .delayEffect = pick(d.effects, delayEffect_), .delayVariation = on(d.variation),
                           .delayFilter = pick(d.filter, delayFilter_), .delayPingPong = on(d.pingpong),
@@ -1391,13 +1391,14 @@ struct SharedSettings {
     std::optional<nordvst::settings::Global> global;   // the file's, read at the first call
     // the pedals' roles, for the audio thread
     std::array<std::atomic<int>, nordvst::settings::kPedalControllers.size()> roles{int(Role::unaCorda), int(Role::sostenuto)};
+    std::atomic<bool> followFx{true};   // for the editors, at every frame
 };
 SharedSettings& sharedSettings() {
     static SharedSettings s;
     return s;
 }
 
-const juce::Identifier kSettingsTag{"SETTINGS"}, kLeft{"left"}, kMiddle{"middle"}, kScale{"scale"}, kFolder{"folder"};
+const juce::Identifier kSettingsTag{"SETTINGS"}, kLeft{"left"}, kMiddle{"middle"}, kScale{"scale"}, kFolder{"folder"}, kFollowFx{"followFx"};
 
 juce::String roleName(Role r) { return juce::String(std::string(nordvst::settings::kRoleNames[std::size_t(r)])); }
 Role roleNamed(const juce::String& name, Role otherwise) {
@@ -1416,6 +1417,7 @@ nordvst::settings::Global readGlobal(const juce::File& file) {
     g.middle = roleNamed(t.getProperty(kMiddle).toString(), g.middle);
     if (const int scale = t.getProperty(kScale, g.scale); scale >= 0 && scale < int(nordvst::settings::kScales.size())) g.scale = scale;
     g.folder = t.getProperty(kFolder).toString().toStdString();
+    g.followFx = t.getProperty(kFollowFx, g.followFx);
     return g;
 }
 
@@ -1424,23 +1426,29 @@ nordvst::settings::Global readGlobal(const juce::File& file) {
 juce::File settingsFile(const SharedSettings& s) {
     if (s.file != juce::File()) return s.file;
 #if NORDVST_USER_SETTINGS
-    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Nord VST").getChildFile("settings.xml");
+    // %APPDATA% on Windows; ~/Library on a Mac, whose applications keep theirs in Application Support
+    auto data = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
+  #if JUCE_MAC
+    data = data.getChildFile("Application Support");
+  #endif
+    return data.getChildFile("Nord VST").getChildFile("settings.xml");
 #else
     return {};
 #endif
 }
 
-// Under the lock: the pedals' roles of the settings held, for the audio thread.
-void publishRoles(SharedSettings& s) {
+// Under the lock: what is read of the settings held without it, the pedals' roles on the audio thread.
+void publish(SharedSettings& s) {
+    s.followFx.store(s.global->followFx);
     s.roles[0].store(int(s.global->left));
     s.roles[1].store(int(s.global->middle));
 }
 
-// Under the lock: the settings, read from the file at the first call, their roles published.
+// Under the lock: the settings, read from the file at the first call, and published.
 const nordvst::settings::Global& globalLocked(SharedSettings& s) {
     if (!s.global) {
         s.global = readGlobal(settingsFile(s));
-        publishRoles(s);
+        publish(s);
     }
     return *s.global;
 }
@@ -1461,12 +1469,13 @@ void NordVstProcessor::setGlobalSettings(const nordvst::settings::Global& g) {
     auto& s = sharedSettings();
     const std::lock_guard<std::mutex> hold(s.lock);
     s.global = g;
-    publishRoles(s);
+    publish(s);
     juce::ValueTree t(kSettingsTag);
     t.setProperty(kLeft, roleName(g.left), nullptr);
     t.setProperty(kMiddle, roleName(g.middle), nullptr);
     t.setProperty(kScale, g.scale, nullptr);
     t.setProperty(kFolder, juce::String(g.folder), nullptr);
+    t.setProperty(kFollowFx, g.followFx, nullptr);
     const auto file = settingsFile(s);
     if (file == juce::File()) return;
     file.getParentDirectory().createDirectory();
@@ -1480,6 +1489,8 @@ void NordVstProcessor::setSettingsFile(const juce::File& file) {
     s.global.reset();
     globalLocked(s);
 }
+
+bool NordVstProcessor::followsFx() { return sharedSettings().followFx.load(); }
 
 nordvst::settings::Role NordVstProcessor::pedalRole(std::size_t pedal) {
     return Role(sharedSettings().roles[pedal].load(std::memory_order_relaxed));
@@ -2041,8 +2052,13 @@ bool NordVstProcessor::loadPiano(const juce::File& file, int layer) {
         std::lock_guard<std::mutex> lock(decoded_);
         if (recentPianoName_ == name) loaded = std::move(recentPiano_);
     }
-    if (!loaded) loaded = openPiano(file);
-    if (!loaded) return false;
+    // Opened here, it is decoded whole before it plays, as every load was before post-v1 ticket 01;
+    // one openLater decoded ahead plays at once, its strokes coming in as they decode.
+    if (!loaded) {
+        loaded = openPiano(file);
+        if (!loaded) return false;
+        loaded->waitLoaded();
+    }
 
     const auto& sound = loaded->instrument();
     const PianoOffers offers{nordvst::npno::timbreCount(sound.soundClass, sound.five), sound.softRelease};
@@ -2161,8 +2177,8 @@ void NordVstProcessor::decodeAhead(const juce::File& file, Focused at) {
     // layer does not hold it already; the panel's own loads always load. The recent piano goes with
     // the decoded ones: a program's first layer would put its own old piano in the recent one's place
     // before the second asked for it.
-    // A newer request makes the rest of this one wasted work: each sound asks first, and a piano
-    // between its strokes too.
+    // A newer request makes the rest of this one wasted work: each sound asks first. A piano is
+    // only opened here: its strokes decode on its own threads, after the load has swapped it in.
     const auto sample = [this](const juce::File& f, int skipIfIn) {
         if (loader_.overtaken()) return;
         if (!f.existsAsFile() || (skipIfIn >= 0 && f.getFileNameWithoutExtension() == loadedName(skipIfIn))) return;
@@ -2181,7 +2197,7 @@ void NordVstProcessor::decodeAhead(const juce::File& file, Focused at) {
                 return;
             }
         }
-        if (auto opened = openPiano(f, [this] { return loader_.overtaken(); })) {
+        if (auto opened = openPiano(f)) {
             std::lock_guard<std::mutex> lock(decoded_);
             decodedPianos_.emplace(f.getFullPathName(), std::move(opened));
         }

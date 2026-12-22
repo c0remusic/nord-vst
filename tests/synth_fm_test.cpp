@@ -25,7 +25,7 @@
 #include "golden/synth_fm_unison_rust.h"
 #include "synth/fm.h"
 
-#include <immintrin.h>
+#include "simd.h"
 
 #include <chrono>
 #include <cmath>

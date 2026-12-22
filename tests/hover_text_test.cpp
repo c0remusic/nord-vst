@@ -80,12 +80,23 @@ int main() {
     bad.back() = {"lamp synth/MONO", "x"};
     check(faults(bad, rack).twice == std::vector<std::string>{"lamp synth/MONO"}, "known-bad: a part with two texts is seen");
 
-    // a key whose text is "X : pas encore disponible" does nothing: a function built since needs its text
+    // a part whose text is "X : pas encore disponible", which the no-entry cursor marks, does nothing: a function
+    // built since needs its text. And a key that does nothing says so
     for (const auto& b : r::kButtons) {
-        const auto text = h::textOf(std::string("key ") + b.id);
-        const bool unbuilt = text.substr(std::min(text.find(" : "), text.size())).starts_with(" : pas encore disponible");
-        check(!unbuilt || b.action == r::Button::none, std::string("key ") + b.id + (unbuilt ? ": not built, and does nothing" : ": built"));
+        const bool unbuilt = h::unbuilt(h::textOf(std::string("key ") + b.id));
+        check(unbuilt == (b.action == r::Button::none), std::string("key ") + b.id + (unbuilt ? ": not built, and does nothing" : ": built"));
     }
+    int marked = 0;
+    const auto idle = [&](float x, float y, const std::string& name) {
+        if (!h::unbuilt(h::textOf(name))) return;
+        ++marked;
+        const auto t = r::hit(x, y, [](std::string_view) { return 0.0f; }, nordvst::panel::Focus("synth"));
+        check(t.drag.empty() && t.edits.empty() && t.command == r::Command::none, name + ": not built, and does nothing");
+    };
+    for (const auto& a : r::kArrows) idle(a.x, a.y, "arrow " + h::arrowId(a));
+    for (const auto& l : r::kLamps) idle(l.x, l.y, std::string("lamp ") + l.id);
+    check(marked > 0, "lamps and arrows not built: " + std::to_string(marked));
+    check(!h::unbuilt(h::textOf("key menu/WHEEL")) && !h::unbuilt(h::textOf("key synth/PATTERN")), "a key that works, though its text says what is missing, is built");
 
     // the point a press hits names its part, in the middle of each
     const r::Values zero = [](std::string_view) { return 0.0f; };

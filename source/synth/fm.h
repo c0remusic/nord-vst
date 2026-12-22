@@ -68,7 +68,7 @@
 #include "synth/shapes.h"
 #include "synth/sub_osc.h"
 
-#include <immintrin.h>
+#include "simd.h"
 
 #include <algorithm>
 #include <array>

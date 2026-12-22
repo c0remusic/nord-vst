@@ -6,12 +6,14 @@ description: Run the full build-and-test gate on a commit and, when it is green,
 # Gate
 
 Master moves only to a commit whose gate is green. The gate is both build trees
-(tests-only, then plugin) and both ctest runs, on that exact commit, in the
-dedicated worktree.
+(tests-only, then plugin) and every test, run once from the plugin tree, on that
+exact commit, in the dedicated worktree.
 
 ## Run
 
-Launch in the background: a cold run takes ~45 min, `stage_import` alone ~28.
+Launch in the background, with no other build or bench on the machine: tests run
+eight at a time, and those that measure time (`RUN_SERIAL` in `CMakeLists.txt`)
+alone.
 
 ```
 pwsh -NoProfile -File C:\dev\misc\nord-vst\.claude\skills\gate\gate.ps1 -Commit <sha>
@@ -25,10 +27,8 @@ The script prints its verdict and the log path. The log is
   `gate-triage` agent, or read it around `The following tests FAILED` or the
   first `error C`.
 
-Tests labelled `slow` in `CMakeLists.txt` (`stage_import`) run after the rest.
-A `FAST GREEN` or `FAST RED` line marks that point in the log, about 15 min
-in on a warm tree; on `FAST RED` the slow tier is skipped. Only the final
-`GATE GREEN` moves master.
+`stage_import` runs in four parts (`stage_import_0`..`3`), labelled `slow`:
+`ctest -LE slow` leaves them out of a quick run by hand. The gate runs them all.
 
 ## Green: advance master
 

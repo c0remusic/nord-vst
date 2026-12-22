@@ -221,6 +221,9 @@ int main(int argc, char** argv) {
                     look(ol::synthScreen(v), "wave " + std::to_string(wave) + " without its table");
                     if (t < 2 && (w < 2 || t == 0)) sheet.push_back(o);
                 }
+        int cut = 0;   // W2 ANALOG's names, beside the layer's mark: whole
+        for (int i = 0; i < sy::kW2AnalogWaves; ++i) cut += ol::Oled::width(ol::synth_screen::waveName(sy::kFirstW2 + i)) > 116;
+        check(cut == 0, "W2 ANALOG's names fit the line: " + std::to_string(cut) + " cut");
         check(drawnWaves == sy::kSelectableWaves, "every selectable wave is drawn: " + std::to_string(drawnWaves));
     }
     {
@@ -289,10 +292,80 @@ int main(int argc, char** argv) {
         v.w2Fm = &bank;
         const auto with = ol::synthScreen(v);
         const auto without = s.screen();
-        const ol::Box frame{0, 25, 127, 43};
-        check(ink(without, frame) > 2 * 128 && ink(with, frame) == 0, "without fm_words.bin the display says so");
+        const ol::Box frameTop{0, 25, 127, 25};
+        check(ink(without, frameTop) == 128 && ink(with, frameTop) < 128, "without fm_words.bin the display says so");
         look(without, "no fm_words.bin");
         sheet.push_back(with), sheet.push_back(without);
+
+        // the ratio shown is fm.h's waveName, the operators the routine the wave's words run (ticket 06)
+        for (int w = 0; w < sy::w2::kBank1Waves; ++w)
+            bank.waves[std::size_t(w)].routine = (w >> 6) % 5 == 0 || (w >> 6) % 5 == 4 ? sy::w2::Oscillator::Routine::Fm
+                                                                                     : sy::w2::Oscillator::Routine::FmChain;
+        // the ratio once, as WAVE's value (a partial without its word); the operators alone in the
+        // picture's band, a clear dot inside each box
+        namespace fs = ol::synth_screen;
+        const int fmLeft = fs::kFmPairsX.front();
+        const ol::Box ratioBox{fs::kDialX[2] - 24, 46, 127, 54};
+        const auto ratioOf = [](std::string name) {
+            if (const std::string_view partial = "partial "; name.starts_with(partial)) name.erase(0, partial.size());
+            ol::Oled o;
+            o.text(fs::kDialX[2], 46, name, true, ol::Align::centre);
+            return o;
+        };
+        const auto same = [&](const ol::Oled& a, const ol::Oled& b, const ol::Box& box) {
+            for (int y = box.y0; y <= box.y1; ++y)
+                for (int x = box.x0; x <= box.x1; ++x)
+                    if (a.at(x, y) != b.at(x, y)) return false;
+            return true;
+        };
+        const auto clearInside = [&](const ol::Oled& o, int x0) {
+            const int x1 = x0 + fs::kFmBoxW - 2, top = fs::kFmTop + 1, bottom = fs::kFmTop + fs::kFmBoxH - 2;
+            return ink(o, {x0 + 1, top, x1, top}) + ink(o, {x0 + 1, bottom, x1, bottom}) + ink(o, {x0 + 1, top, x0 + 1, bottom})
+                       + ink(o, {x1, top, x1, bottom})
+                   == 0;
+        };
+        int shown = 0, wrong = 0, alone = 0, routines = 0, clear = 0;
+        for (int cat = sy::kW2FmCat; cat < sy::kCatPositions; ++cat)
+            for (int place = 0; place < sy::kWavePositions; ++place) {
+                s.raw["synth.b.osc.cat"] = float(cat), s.raw["synth.b.osc.wave"] = float(place);
+                const int w = sy::selectedWave(sy::kTypeW2, cat, place);
+                const auto f = sy::fmWave(w - sy::kFirstW2Fm);
+                auto fv = s.view();
+                fv.w2Fm = &bank;
+                const auto o = ol::synthScreen(fv);
+                look(o, "W2 FM cat " + std::to_string(cat) + " wave " + std::to_string(place));
+                shown += same(o, ratioOf(sy::fm::waveName(f.bank, f.wave)), ratioBox);
+                // calibration: the next wave's name is another, and the screen does not show it
+                wrong += same(o, ratioOf(sy::fm::waveName(f.bank, f.wave + 1)), ratioBox);
+                // Fm's first box left of FmChain's row: a full column there for Fm only
+                const bool pairs = bank.waves[std::size_t(sy::w2FmWave(w))].routine == sy::w2::Oscillator::Routine::Fm;
+                const auto& xs = pairs ? std::span<const int>(fs::kFmPairsX) : std::span<const int>(fs::kFmChainX);
+                alone += ink(o, {0, 23, xs.front() - 1, 44}) + ink(o, {xs.back() + fs::kFmBoxW, 23, 127, 44}) == 0;
+                routines += (ink(o, {fmLeft, fs::kFmTop, fmLeft, fs::kFmTop + fs::kFmBoxH - 1}) == fs::kFmBoxH) == pairs;
+                bool inside = true;
+                for (const int x0 : xs) inside = inside && clearInside(o, x0);
+                clear += inside;
+            }
+        // two pinned as written, the rule above being the painter's own: A Harmonic 1, B Inharm 18
+        const auto at = [&](int cat, int place) {
+            s.raw["synth.b.osc.cat"] = float(cat), s.raw["synth.b.osc.wave"] = float(place);
+            auto fv = s.view();
+            fv.w2Fm = &bank;
+            return ol::synthScreen(fv);
+        };
+        const auto literal = [](const char* text) {
+            ol::Oled o;
+            o.text(fs::kDialX[2], 46, text, true, ol::Align::centre);
+            return o;
+        };
+        check(same(at(sy::kW2FmCat, 0), literal("0.5"), ratioBox) && same(at(sy::kW2FmCat + 6, 17), literal("+5 st"), ratioBox),
+              "W2 FM: WAVE reads 0.5 on A Harmonic's first, +5 st on B Inharm's 18th");
+        const int positions = (sy::kCatPositions - sy::kW2FmCat) * sy::kWavePositions;
+        check(shown == positions, "W2 FM: the ratio shown is fm.h waveName at every position (" + std::to_string(shown) + ")");
+        check(wrong == 0, "calibration: and not the next wave's (" + std::to_string(wrong) + ")");
+        check(alone == positions, "W2 FM: nothing else in the operators' band, the ratio said once (" + std::to_string(alone) + ")");
+        check(routines == positions, "W2 FM: the operators drawn are the wave's routine's (" + std::to_string(routines) + ")");
+        check(clear == positions, "W2 FM: a clear dot between each letter and its box (" + std::to_string(clear) + ")");
     }
 
     // DUAL's dash: the same picture at every value, on another type and in SAMPLES

@@ -19,13 +19,14 @@ each failure, one entry:
 
 ## How to read the log
 
-- The first line is `HEAD <sha> tree <tree>`; `=== TESTS TREE` and
-  `=== PLUGIN TREE` mark the two ctest runs; the last line is the verdict
-  naming the red steps.
+- The first line is `HEAD <sha> tree <tree>`; `=== TESTS` marks the ctest
+  run; the last line is the verdict naming the red steps.
 - Build errors: the first `error C`/`error LNK` of each project; the rest are
   usually consequences. Warnings C4324 and C4458 are known noise.
 - ctest: `The following tests FAILED` lists them; each test's own output sits
-  above, after `Start NN: <name>`.
+  above, after its `Test #NN: <name> ...***Failed` line (tests run side by side,
+  so `Start` lines interleave). One that fails under the gate and passes alone
+  may depend on time: say so.
 - **Crash codes** (`***Exception`, or an exit code in a rerun):
   0xC00000FD (-1073741571) stack overflow, often a large object built on the
   stack (the processor is heap-allocated in tests for that reason);

@@ -3084,3 +3084,28 @@ FM type's (CAT 12 positions, WAVE still 61). The import maps bank 1 wave W to it
 `min(W % 64, last)`: the 97 played FM layers of the corpus sound, none is left silent. ctest `w2_osc`
 1324 of 1324 (one wave of each object, two cases each), the file held to the goldens' 14 waves and to
 both ratio laws; `analog_section` plays waves 0, 69 and 527 through the voice word for word.
+
+### 2.2.85 The panel's sound list: groups and names (2026-12-22)
+
+Snapshot `w2_boot.py --snapshot` after the boot, read by `tools/wave2/w2_browse.py`.
+
+- **The list (snapshot).** 2600 records of five words at `0xC03D0964`, past the image's end:
+  {category, flat id, group, name, icon}. The list object of 2.2.76 (`+0x7B4`) held pointers to the
+  41 Analog records. Category 0 Analog (41 records), 1 Wave Tables (46), 2 FM (430), 4 Samples
+  (2083); the flat id is 2.2.76's. Groups index the names at `0xC0418734`, 25 bytes each.
+- **FM: the objects' letters.** Object k of bank 1 is group 11 + k: A, B, C, D, E Harmonic, then A, B,
+  C, D, E Inharm. 25 waves are listed in each Harmonic ("Partial 0.5", "Partial 1" .. "Partial 24")
+  and 61 in each Inharm ("Pitch -12" .. "Pitch 48"): 2.2.84's distinct waves. Settles its
+  "inferred".
+- **Analog: the waves offered and their names.** 0..5, 7..10, 13..31, 33..44: waves 6, 11, 12 and 32
+  (2.2.34's question) and 45..60 are not offered, which is the plugin's W2 ANALOG list. Names by
+  group: Basic Sine 0, Triangle 1, Saw 2, Square 3, Pulse 33 4, Pulse 10 5; Shape Triangle 7, Saw 8,
+  Square 9, Half Sine 35, Parabolic 36; Shape Sine Saw 30, Square 31, Pulse 10, Squeeze 33, Fold 34,
+  ESaw 28, ESquare 29; Multi Dual Saw 13, Dual Saw 5th 15, Dual Saw 5th+ 16, Triple Saw 14, Triple Saw
+  5th+ 17; Super Saw 18, Square 40, Organ 41, Bright Saw 42, Bright Square 44; Sync Sine 19, Triangle
+  20, Saw 21, Square 22, Pulse 33 23, Pulse 10 24, Chop Saw 25, Chop Saw 2 26, Chop Square 27; Misc
+  White Noise 38, Pink Noise 39, Red Noise 43, Bell 37. This replaces the order guessed in 2.2.34.
+  The plugin shows them, the group first except Basic and Misc (`kW2AnalogNames`); the list is
+  kept in `data/wave2/browse.txt` (Samples left out) and ctest `w2_osc` holds the names and the FM
+  letters to it.
+- **Wave Tables.** The first 46 of the image's 55 records are offered.

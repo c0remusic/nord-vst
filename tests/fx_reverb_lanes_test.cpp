@@ -16,8 +16,7 @@
 #include <cstring>
 #include <memory>
 #include <vector>
-#include <xmmintrin.h>
-#include <pmmintrin.h>
+#include "simd.h"
 
 namespace fx = nordvst::fx;
 
@@ -98,8 +97,7 @@ int wordsOff(int calls, int swapAt, int& compared) {
 }  // namespace
 
 int main() {
-    _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
-    _MM_SET_DENORMALS_ZERO_MODE(_MM_DENORMALS_ZERO_ON);
+    _mm_setcsr(_mm_getcsr() | 0x8040);   // FTZ and DAZ
     std::printf("SPRING in lanes against each SPRING alone\n");
     int compared = 0, swappedCompared = 0;
     const int off = wordsOff(6000, -1, compared);
