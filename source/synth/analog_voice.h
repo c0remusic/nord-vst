@@ -683,7 +683,8 @@ struct AnalogVoices {
             w2EnvAmount[k].set(amount, 0.0f, -1.0f);
             w2EnvAmount[k].step(double(envLevels[k]));
             if (!live[k] || (needsTable && o.w2Tables == nullptr) || (fm && o.w2Fm == nullptr)) continue;
-            const double semitones = keyShift[k] + 12.0 * std::log2(double(moved[k]) / double(base[k]));
+            const double semitones = moved[k] == base[k] ? keyShift[k]   // 12 log2(1) = 0
+                                                         : keyShift[k] + 12.0 * std::log2(double(moved[k]) / double(base[k]));
             if (changed) w2Words.applyTo(w2Osc[k]);
             if (saw) w2Osc[k].set(dual);
             for (int l = 0; l < 2; ++l)

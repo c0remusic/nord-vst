@@ -172,5 +172,37 @@ int main(int argc, char** argv) {
     tip.standOff(key.part, key.above);
     check(same && !tip.isVisible(), "a part that shares the text puts it away first");
 
+    // a control a Morph moves says its values, on the knob and on its lamp, and follows the source; any other its text
+    {
+        const juce::String freq = "synth.a.filter.freq";
+        processor.prepareToPlay(48000.0, 64);
+        processor.state().getParameter("synth.focus")->setValueNotifyingHost(0.0f);
+        const auto onLamp = inWindow(lamp("synth/FREQ"));
+        const auto& k = *std::find_if(std::begin(rack::kKnobs), std::end(rack::kKnobs), [](const auto& x) { return std::string_view(x.id) == "synth/FREQ"; });
+        const auto onKnob = inWindow({k.x, k.y});
+        const auto plain = editor.hoverAt(onKnob);
+        processor.setMorphDepth(nordvst::panel::MorphSource::wheel, freq, processor.state().getParameter(freq)->getValue() > 0.5f ? -0.4f : 0.4f);
+        const auto rest = show(editor, onKnob);
+        juce::AudioBuffer<float> audio(2, 64);
+        juce::MidiBuffer cc;
+        cc.addEvent(juce::MidiMessage::controllerEvent(1, 1, 127), 0);
+        processor.processBlock(audio, cc);
+        const auto full = show(editor, onKnob);
+        check(!plain.live && rest.live && plain.text != rest.text && rest.text != full.text, "FREQ says its Morph, as the wheel moves: " + full.text.toStdString());
+        check(editor.hoverAt(onLamp).text == full.text, "and so does its lamp");
+        check(!tip.getBounds().intersects(full.part) && editor.getLocalBounds().contains(tip.getBounds()), "its text off the knob, in the window");
+        // while its text waits to show, JUCE is told the first; then each, and another part's, or after a press, its own
+        const auto other = editor.hoverAt(inWindow(lamp("synth/MONO")));
+        tip.standOff(other.part, other.above);
+        tip.standOff(rest.part, rest.above);
+        check(tip.told("one", true) == "one" && tip.told("two", true) == "one", "a text that moves waits as it first was");
+        show(editor, onKnob);
+        check(tip.told("three", true) == "three" && tip.told("four", true) == "four", "and follows once it shows");
+        tip.putAway();
+        check(tip.told("five", true) == "five" && tip.told("six", false) == "six" && tip.told("seven", true) == "seven", "put away, or still, it starts afresh");
+        processor.clearMorphs(nordvst::panel::MorphSource::wheel);
+        check(editor.hoverAt(onKnob).text == plain.text, "no Morph: its text again");
+    }
+
     return failures == 0 ? 0 : 1;
 }

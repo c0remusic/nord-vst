@@ -23,11 +23,20 @@ public:
     /** The part under the mouse, in the editor's pixels, and the side its text goes to when there is room.
         Another part puts the text showing away, though the two share one: it stood off the first alone. */
     void standOff(juce::Rectangle<int> part, bool above) {
-        if (part != look_.part) hideTip();
+        if (part != look_.part) putAway();
         look_.part = part, look_.above = above;
+    }
+    void putAway() { hideTip(), waiting_.clear(); }
+    /** What to give JUCE for that part's `text`. A `live` one, which moves by itself, waits as it first was: JUCE
+        starts the wait again at every change. */
+    juce::String told(const juce::String& text, bool live) {
+        if (!live) return waiting_.clear(), text;
+        if (waiting_.isEmpty() || isVisible()) waiting_ = text;
+        return waiting_;
     }
 
 private:
+    juce::String waiting_;
     struct Look : juce::LookAndFeel_V4 {
         juce::Rectangle<int> part;
         bool above = false;

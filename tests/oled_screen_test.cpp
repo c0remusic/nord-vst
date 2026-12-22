@@ -400,6 +400,11 @@ int main(int argc, char** argv) {
 
     // the MENU's pages (patch-nav tickets 19, 22, 24)
     {
+        for (const char* source : {"Wheel", "A.Touch", "Pedal"}) {
+            const auto morph = ol::morphScreen(source);
+            check(morph.faults() == 0 && ink(morph, ol::kListKey) > 0, std::string("MORPH ") + source + " ASSIGN fits, EXIT in its box");
+            sheet.push_back(morph);
+        }
         const auto info = ol::infoScreen({"PIANO INFO", "White Grand XL 6.2", {{"Type", "Grand"}, {"Version", "6.2"}, {"Size", "198.4 MB"}}});
         check(info.faults() == 0 && ink(info, ol::kListKey) > 0, "PIANO INFO fits, EXIT in its box");
         check(ol::infoScreen({"PIANO INFO", std::string(40, 'W'), {{"Type", std::string(40, 'W')}}}).faults() == 0, "its long names are cut");
@@ -592,6 +597,15 @@ int main(int argc, char** argv) {
                     wrong += std::string(knob.name) + " " + text + "; ";
             }
         check(wrong.empty(), "every knob's name and values fit there: " + wrong);
+        std::string cut;   // a Morph being set: start|end, the widest of each knob's twice
+        for (const auto& knob : nordvst::knobs::kKnobs) {
+            std::string widest;
+            for (const std::string text : knob.texts)
+                if (ol::Oled::width(text) > ol::Oled::width(widest)) widest = text;
+            const auto pair = widest + "|" + widest;
+            if (ol::Oled::fitted(pair, ol::kWidth - 4) != pair || ol::plain(pair) != pair) cut += std::string(knob.name) + " " + pair + "; ";
+        }
+        check(cut.empty(), "a Morph's start and end fit there too: " + cut);
         for (const auto& [label, value] : {std::pair{"Oscillator Env Amount", "+9.8"}, {"Level Synth A", "-12.2 dB"}, {"Filter Frequency", "554 Hz"}}) {
             turned.hintLabel = label, turned.hintValue = value;
             sheet.push_back(ol::menuScreen(turned));

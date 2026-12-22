@@ -177,8 +177,8 @@ static const nordvst::synth::w2::FmBank& sharedW2Fm() {
 }
 
 // The parameters that are the instance's and not the sound's: a program neither stores nor moves them, a
-// project keeps them. MASTER LEVEL (manual p. 38), BYPASS and PANIC; the MORPH ASSIGN lamps and the display's
-// page; the keys that hold nothing.
+// project keeps them, but for a MORPH ASSIGN key lit. MASTER LEVEL (manual p. 38), BYPASS and PANIC; the MORPH
+// ASSIGN lamps and the display's page; the keys that hold nothing.
 static const std::vector<juce::String>& instanceParameters() {
     static const auto ids = [] {
         std::vector<juce::String> found{"master.level", "clock.tap", "piano.list", "synth.list", "synth.model", "synth.select"};
@@ -560,9 +560,14 @@ float NordVstProcessor::morphDepth(nordvst::panel::MorphSource source,
     return found == morph_.end() ? 0.0f : found->second[std::size_t(source)];
 }
 
-bool NordVstProcessor::morphed(const juce::String& id) const {
-    const auto* depths = morphOf(id);
-    return depths != nullptr && *depths != std::array<float, 3>{};
+nordvst::panel::Morph NordVstProcessor::morph(const juce::String& id) const {
+    nordvst::panel::Morph m;
+    if (const auto* depths = morphOf(id); depths != nullptr && id != "master.level") m.depths = *depths;
+    if (!m.any()) return m;   // most, at every frame of the editor
+    m.set = state_.getRawParameterValue(id)->load();
+    const int layer = (id.startsWith("piano.") ? 0 : kSynthRack) + int(id[6] - 'a');   // piano.b.level, synth.b.level
+    for (int s = 0; s < nordvst::panel::kMorphSourceCount; ++s) m.sources[std::size_t(s)] = morphSource(nordvst::panel::MorphSource(s), layer);
+    return m;
 }
 
 void NordVstProcessor::clearMorphs(nordvst::panel::MorphSource source) {
@@ -1392,6 +1397,7 @@ struct SharedSettings {
     // the pedals' roles, for the audio thread
     std::array<std::atomic<int>, nordvst::settings::kPedalControllers.size()> roles{int(Role::unaCorda), int(Role::sostenuto)};
     std::atomic<bool> followFx{true};   // for the editors, at every frame
+    std::unique_ptr<nordvst::Favourites> favourites;   // read at the first call
 };
 SharedSettings& sharedSettings() {
     static SharedSettings s;
@@ -1488,6 +1494,17 @@ void NordVstProcessor::setSettingsFile(const juce::File& file) {
     s.file = file;
     s.global.reset();
     globalLocked(s);
+    s.favourites.reset();
+}
+
+nordvst::Favourites& NordVstProcessor::favourites() {
+    auto& s = sharedSettings();
+    const std::lock_guard<std::mutex> hold(s.lock);
+    if (!s.favourites) {
+        const auto file = settingsFile(s);
+        s.favourites = std::make_unique<nordvst::Favourites>(file == juce::File() ? file : file.getSiblingFile("favourites.xml"));
+    }
+    return *s.favourites;
 }
 
 bool NordVstProcessor::followsFx() { return sharedSettings().followFx.load(); }
@@ -1654,6 +1671,8 @@ static juce::ValueTree readState(const void* data, std::size_t size) {
 void NordVstProcessor::setStateInformation(const void* data, int size) {
     auto state = readState(data, std::size_t(size));
     if (!state.isValid()) return;
+    // a MORPH ASSIGN key lit is a gesture under way, not a setting: a project opens with none
+    for (const auto& key : nordvst::rack::kMorphKeys) setParam(state, key.param, 0.0f);
     // the project's settings (getStateInformation); a project from before them opens on the defaults
     const auto project = state.getChildWithName(kProjectTag);
     nordvst::settings::Project p;

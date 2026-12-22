@@ -58,6 +58,11 @@ enum class Page { system, midi, pedal, output, about };
 inline constexpr int kPages = int(Page::about) + 1;
 inline constexpr std::array<std::string_view, kPages> kTitles{"SYSTEM", "MIDI", "PEDAL", "OUTPUT", "ABOUT"};
 
+/** What a page's settings reach: this project, or every instance. */
+[[nodiscard]] constexpr std::string_view scope(Page p) {
+    return p == Page::midi || p == Page::output ? "Project" : p == Page::about ? "" : "Global";
+}
+
 /** SYSTEM's rows. */
 enum SystemRow { kWindow, kFolder };
 /** Whether row `row` is chosen in a file dialog (the sound folder) rather than stepped. */
@@ -76,7 +81,7 @@ enum SystemRow { kWindow, kFolder };
 
 [[nodiscard]] inline std::string rowName(Page p, int row) {
     switch (p) {
-    case Page::system: return row == kWindow ? "Window" : "Sounds";
+    case Page::system: return row == kWindow ? "Window" : "Folder";
     case Page::midi:
     case Page::output: return places::kPlaces[row].name;
     case Page::pedal: return "CC" + std::to_string(kPedalControllers[std::size_t(row)]) + (row == 0 ? " Left" : " Middle");
@@ -92,7 +97,7 @@ enum SystemRow { kWindow, kFolder };
     case Page::system: return row == kWindow ? std::to_string(kScales[std::size_t(global.scale)]) + " %" : folder;
     case Page::midi: return project.channel[i] == 0 ? "All" : "Ch " + std::to_string(project.channel[i]);
     case Page::pedal: return std::string(kRoleNames[std::size_t(row == 0 ? global.left : global.middle)]);
-    case Page::output: return project.apart[i] ? "Own" : "Main";
+    case Page::output: return project.apart[i] ? "Separate" : "Main";   // the host names that output after its layer
     case Page::about: return {};
     }
     return {};

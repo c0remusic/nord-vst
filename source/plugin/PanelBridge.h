@@ -11,6 +11,11 @@
 
 #pragma once
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+
 namespace nordvst::panel {
 
 /** **The fixed gains of the Stage 4**, each side of a layer's effects (docs/effects-spec.md, "PIANO's
@@ -49,5 +54,28 @@ inline constexpr int kMorphSourceCount = 3;
     for (int i = 0; i < kMorphSourceCount; ++i) value += depths[i] * sources[i];
     return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
 }
+
+/** A control and its Morphs as the panel shows them: where it is `set`, each source's depth and where that source
+    stands. */
+struct Morph {
+    float set = 0.0f;
+    std::array<float, kMorphSourceCount> depths{}, sources{};
+
+    [[nodiscard]] bool any() const { return depths != decltype(depths){}; }
+    /** Where the Morphs have it now. */
+    [[nodiscard]] float now() const { return morphed(set, depths.data(), sources.data()); }
+    /** Where source `s` alone, all the way, takes it. */
+    [[nodiscard]] float end(int s) const { return std::clamp(set + depths[std::size_t(s)], 0.0f, 1.0f); }
+    /** How bright its lamp is: 0 without a Morph, else from kGlowFloor, on its set place, to 1, as far from it as
+        its sources together take it. Sources that pull apart dim it as they cancel. */
+    [[nodiscard]] float glow() const {
+        if (!any()) return 0.0f;
+        float up = set, down = set;
+        for (const float d : depths) (d > 0.0f ? up : down) += d;
+        const float reach = std::max(std::min(up, 1.0f) - set, set - std::max(down, 0.0f));
+        return reach > 0.0f ? kGlowFloor + (1.0f - kGlowFloor) * std::min(std::abs(now() - set) / reach, 1.0f) : kGlowFloor;
+    }
+    static constexpr float kGlowFloor = 0.15f;   // the user's choice of 2026-12-22: a lamp lit still says "has a Morph"
+};
 
 }  // namespace nordvst::panel

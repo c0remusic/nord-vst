@@ -126,9 +126,9 @@ struct Focus {
     // holds the preset apart from its switch (kArpPtnPreset, kArpPtnEnable; pressed on OS v1.66), where
     // the panel has one list, OFF first. The editor sets it.
     int pattern = 1;
-    // Whether a Morph moves a parameter, which the morphable knobs' lamps show (RackLayout.h Lamp::morph):
-    // a Morph is no parameter; the editor answers from the processor.
-    std::function<bool(const std::string&)> morphed{};
+    // How bright a parameter's Morph lights its lamp, 0 for none (PanelBridge.h Morph::glow, RackLayout.h
+    // Lamp::morph): a Morph is no parameter; the editor answers from the processor.
+    std::function<float(const std::string&)> glow{};
     // The type of the piano in the layer PIANO FOCUS chooses, which PIANO SELECT's arrow shows: one of
     // PianoTypes.h's words, or empty for no piano; the editor reads it from the loaded piano.
     std::string_view pianoType{};

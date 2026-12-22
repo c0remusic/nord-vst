@@ -79,15 +79,13 @@ inline constexpr double kFloatMin = double(std::numeric_limits<float>::min());
 
 // A register value rounded to a 32-bit significand (to nearest even), denormals flushed.
 inline double round32(double x) {
-    if (x == 0.0 || !std::isfinite(x)) return x;
+    // a carry out of the dropped bits when they are past half, or at half and the last kept bit is 1
     const std::uint64_t bits = std::bit_cast<std::uint64_t>(x);
     constexpr int drop = kDropTo32;
-    constexpr std::uint64_t half = std::uint64_t(1) << (drop - 1);
-    const std::uint64_t rem = bits & ((std::uint64_t(1) << drop) - 1);
-    std::uint64_t kept = bits & ~((std::uint64_t(1) << drop) - 1);
-    if (rem > half || (rem == half && ((kept >> drop) & 1) == 1)) kept += std::uint64_t(1) << drop;
-    const double r = std::bit_cast<double>(kept);
-    return std::fabs(r) < kFloatMin ? 0.0 : r;
+    const std::uint64_t sum = bits + ((std::uint64_t(1) << (drop - 1)) - 1) + ((bits >> drop) & 1);
+    const double r = std::bit_cast<double>(sum & ~((std::uint64_t(1) << drop) - 1));
+    if (std::fabs(r) >= kFloatMin) return r;   // an infinity has no dropped bits
+    return x == 0.0 || std::isnan(x) ? x : 0.0;   // these as they are
 }
 
 // The float32 a store writes: the register truncated toward zero.

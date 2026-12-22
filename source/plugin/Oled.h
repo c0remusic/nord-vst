@@ -120,6 +120,12 @@ public:
         while (!text.empty() && text.back() == ' ') text.pop_back();
         return text + "..";
     }
+    /** The same cut at its start: ".." and its end, for a path, whose last name says the most. */
+    [[nodiscard]] static std::string fittedEnd(std::string text, int room) {
+        if (width(text) <= room) return text;
+        while (!text.empty() && width(".." + text) > room) text.erase(0, 1);
+        return ".." + text;
+    }
     /** A name in the large font (10 rows from `y`) when it fits `room` dots, else in the small one. */
     void name(int x, int y, const std::string& name, int room) {
         int w = -1;
@@ -199,6 +205,13 @@ public:
     void lamp(int x, int y, bool lit, bool on = true) {
         fill({x, y, x + 4, y + 4}, false, on);
         if (!lit) fill({x + 1, y + 1, x + 3, y + 3}, false, !on);
+    }
+    /** A drawing from (x, y), its rows in text: a dot for each '#'. */
+    template <std::size_t N>
+    void drawing(int x, int y, const std::array<std::string_view, N>& rows, bool on = true) {
+        for (std::size_t r = 0; r < N; ++r)
+            for (std::size_t i = 0; i < rows[r].size(); ++i)
+                if (rows[r][i] == '#') ink(x + int(i), y + int(r), on);
     }
     /** An arrow of 5 x 3 dots centred on (cx, cy), pointing along (dx, dy). */
     void arrow(int cx, int cy, int dx, int dy, bool on = true) {

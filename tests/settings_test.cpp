@@ -61,6 +61,13 @@ int main() {
         check(s::rowValue(s::Page::midi, 0, {}, {}, "") == "All" && s::rowValue(s::Page::output, 0, {}, {}, "") == "Main"
                   && s::rowValue(s::Page::system, s::kWindow, {}, {}, "") == "100 %",
               "the defaults read All, Main and 100 %");
+        s::Project apart;
+        apart.apart[1] = true;
+        check(s::rowValue(s::Page::output, 1, apart, {}, "") == "Separate" && s::rowName(s::Page::system, s::kFolder) == "Folder",
+              "OUTPUT reads Separate, SYSTEM's folder Folder");
+        check(s::scope(s::Page::midi) == "Project" && s::scope(s::Page::output) == "Project" && s::scope(s::Page::pedal) == "Global"
+                  && s::scope(s::Page::system) == "Global" && s::scope(s::Page::about).empty(),
+              "MIDI and OUTPUT reach the project, PEDAL and SYSTEM every instance");
     }
 
     std::printf("sostenuto\n");
@@ -114,6 +121,11 @@ int main() {
                 const auto b = ol::settingsBoxes(v);
                 const std::string at = std::string(s::kTitles[std::size_t(page)]) + " row " + std::to_string(row);
                 check(o.faults() == 0, at + ": nothing past the edges or on its own ink");
+                bool line = true;
+                for (int x = 0; x < ol::kWidth; ++x) line = line && o.at(x, ol::kSettingsLine) && !o.at(x, ol::kSettingsLine - 1);
+                check(line && !o.at(0, 0), at + ": its title on black, clear of the line under it");
+                const int scope = ol::kSettingsScopeX, end = scope + ol::Oled::width(s::scope(pg)), next = b.reset.empty() ? ol::kWidth : b.reset.x0;
+                check(end + 2 < next, at + ": what it reaches, " + std::to_string(end - scope) + " dots, " + std::to_string(next - end) + " free after it");
                 if (s::rows(pg) > 0) {
                     check(inside(b.less, b.rows[std::size_t(row)]) && inside(b.more, b.rows[std::size_t(row)]),
                           at + ": its arrows in its row");
@@ -126,6 +138,20 @@ int main() {
             }
         }
         check(pictures.size() == 2 + 5 + 2 + 5 + 1, "each page and each row inverted draws its own picture");
+
+        // each value whole, and the folder's own name: the path loses its start
+        const auto cut = ol::Oled::fittedEnd(longFolder, 80);
+        check(cut.starts_with("..") && cut.ends_with("/Nord VST") && ol::Oled::width(cut) <= 80 && ol::Oled::fittedEnd("Nord VST", 80) == "Nord VST", "a path cut at its start: " + cut);
+        {
+            const auto documents = viewOf(s::Page::system, s::kWindow, p, g, "Documents/Nord VST");
+            const auto longer = viewOf(s::Page::system, s::kWindow, p, g, "A longer place/Nord VST");
+            const auto o = ol::settingsScreen(documents), l = ol::settingsScreen(longer);
+            const int from = ol::kWidth - 2 - ol::Oled::width("Nord VST");
+            bool same = true, ink = false;
+            for (int y = 18; y < 27; ++y)
+                for (int x = from; x < ol::kWidth; ++x) same = same && o.at(x, y) == l.at(x, y), ink = ink || o.at(x, y);
+            check(same && ink, "SYSTEM shows the folder's own name whole, whatever its parent");
+        }
 
         // a value that changes changes the picture
         auto a = viewOf(s::Page::midi, 0, {}, {}, "");
@@ -142,6 +168,11 @@ int main() {
         const auto q = ol::settingsScreen(ask);
         check(q.faults() == 0 && !ol::settingsBoxes(ask).yes.empty() && ol::settingsBoxes(ask).reset.empty(),
               "RESET asks before it acts: YES, and no RESET");
+        const auto asked = ol::settingsBoxes(ask);
+        bool left = false;
+        for (int y = ol::kListKey.y0; y <= ol::kListKey.y1; ++y)
+            for (int x = 0; x < asked.no.x0 - 1; ++x) left = left || q.at(x, y);
+        check(!asked.no.empty() && asked.no.x1 < asked.yes.x0 && asked.yes.x0 - asked.no.x1 <= 3 && !left, "NO beside YES, no EXIT");
         check(!ol::settingsBoxes(viewOf(s::Page::system, 0, p, g, "x")).reset.empty()
                   && ol::settingsBoxes(viewOf(s::Page::midi, 0, p, g, "x")).reset.empty(),
               "RESET on SYSTEM alone");
@@ -150,7 +181,19 @@ int main() {
         program.address = "A:21", program.name = "White Grand", program.note = true;
         const auto mb = ol::menuBoxes(false, 0, 0, true);
         check(ol::menuScreen(program).faults() == 0 && !mb.menu.empty() && mb.menu.x1 < mb.note.x0 && mb.browse.x1 < mb.menu.x0,
-              "the program view's MENU key, between BROWSE and NOTE");
+              "the program view's SETUP key, between BROWSE and NOTE");
+        // the four keys apart, a dark column between each and the next, and as high
+        const auto keys = ol::menuScreen(program);
+        int runs = 0, high = 0;
+        std::string widths;
+        for (int x = 0; x < ol::kWidth; ++x) high += keys.at(x, ol::Oled::kKeyTop - 1);
+        for (int x = 0, start = -1; x <= ol::kWidth; ++x) {
+            bool any = false;
+            for (int y = ol::Oled::kKeyTop; y < ol::kHeight && x < ol::kWidth; ++y) any = any || keys.at(x, y);
+            if (any && start < 0) start = x;
+            if (!any && start >= 0) ++runs, widths += " " + std::to_string(start) + ".." + std::to_string(x - 1), start = -1;
+        }
+        check(runs == 4 && high == 0, "LIST, BROWSE, SETUP and NOTE apart:" + widths);
     }
 
     std::printf("%s\n", failures == 0 ? "PASS" : "FAIL");

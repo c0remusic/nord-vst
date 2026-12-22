@@ -1532,14 +1532,101 @@ int main() {
               "with WHEEL and CTRLPED lit: their Morphs gone in every layer, A.T.'s kept");
         turn("synth.focus", 0.0f);
         const auto freq = lampCentre("synth/FREQ");
-        const auto bright = [&] {   // a lit lamp's middle is near white, whatever its colour
-            return editor.createComponentSnapshot(editor.getLocalBounds(), true, 1.0f).getPixelAt(int(freq.x), int(freq.y)).getBrightness() > 0.8f;
-        };
-        check(!editor.rackInstalled() || bright(), "FILTER FREQ's lamp lit: A.T. still moves it");
+        const auto brightness = [&] { return editor.createComponentSnapshot(editor.getLocalBounds(), true, 1.0f).getPixelAt(int(freq.x), int(freq.y)).getBrightness(); };
+        const float lit = brightness();   // at least the floor's, A.T. still moving it
         turn("morph.at", 1.0f);
         click(editor, clear);
         check(left(MorphSource::aftertouch) == 0, "A.T. cleared too");
-        check(!editor.rackInstalled() || !bright(), "and the lamp dark");
+        check(!editor.rackInstalled() || brightness() < lit, "and FILTER FREQ's lamp dark, which it was not");
+    }
+
+    // MORPH ASSIGN with the mouse: a key lit, a knob turned is its Morph's end, in the depths an import writes;
+    // the key again, Escape or another page ends it, and a turn undone leaves no Morph.
+    {
+        using nordvst::panel::MorphSource;
+        NordVstEditor editor(processor);
+        size(editor);
+        const float k = float(kWidth) / rack::kRackWidth;
+        const auto param = [&](const char* id) { return processor.state().getParameter(id); };
+        const auto key = [&](const char* id) {
+            for (const auto& b : rack::kButtons)
+                if (b.param != nullptr && b.param == std::string_view(id)) click(editor, {(b.x0 + b.x1) / 2 * k, (b.y0 + b.y1) / 2 * k});
+        };
+        const auto knobOf = [](const char* id) -> const rack::Knob& {
+            return *std::find_if(std::begin(rack::kKnobs), std::end(rack::kKnobs), [&](const auto& x) { return x.param != nullptr && x.param == std::string_view(id); });
+        };
+        const auto& freq = knobOf("synth.filter.freq");
+        const auto depths = [&](const char* id) {
+            return std::array{processor.morphDepth(MorphSource::wheel, id), processor.morphDepth(MorphSource::aftertouch, id), processor.morphDepth(MorphSource::pedal, id)};
+        };
+        const auto lit = [&] { return std::array{param("morph.wheel")->getValue(), param("morph.at")->getValue(), param("morph.ctrlped")->getValue()}; };
+        const std::array none{0.0f, 0.0f, 0.0f};
+        for (const auto source : {MorphSource::wheel, MorphSource::aftertouch, MorphSource::pedal}) processor.clearMorphs(source);
+        for (const char* id : {"synth.focus", "morph.wheel", "morph.at", "morph.ctrlped", "synth.filter.group"}) param(id)->setValueNotifyingHost(0.0f);
+        param("synth.a.filter.freq")->setValueNotifyingHost(0.25f);
+        const auto values = valuesOf(processor);
+        const auto page = inkOf(editor, "menu");
+        const auto near = [](float a, float b) { return std::abs(a - b) < 1e-4f; };
+
+        key("morph.wheel");
+        check(lit() == std::array{1.0f, 0.0f, 0.0f} && (!editor.rackInstalled() || inkOf(editor, "menu") != page), "WHEEL lights, and the display says it");
+        HostEar host;
+        processor.addListener(&host);
+        turnUp(editor, freq);
+        processor.removeListener(&host);
+        const auto set = depths("synth.a.filter.freq");
+        const float step = set[0];   // turnUp()'s 41 pixels of a knob's 300, to the window's pixel
+        check(std::abs(step - 41.0f / 300.0f) < 0.01f && set[1] == 0.0f && set[2] == 0.0f, "a knob turned sets the wheel's Morph on it: " + std::to_string(step));
+        check(depths("synth.b.filter.freq") == none && processor.edited(), "on the focused layer alone, an edit of the program");
+        check(host.heard.empty(), "no parameter moves for the host: " + host.heard);
+        turnUp(editor, freq);
+        check(near(depths("synth.a.filter.freq")[0], 2.0f * step), "turned again: from the Morph's end");
+        key("morph.wheel");
+        check(lit() == none && valuesOf(processor) == values && inkOf(editor, "menu") == page, "WHEEL again: out, every parameter where it was");
+        turnUp(editor, freq);
+        check(near(param("synth.a.filter.freq")->getValue(), 0.25f + step) && near(depths("synth.a.filter.freq")[0], 2.0f * step), "and the knob is itself again, its Morph kept");
+        param("synth.a.filter.freq")->setValueNotifyingHost(0.25f);
+
+        // one source at a time; the mouse's wheel, and a double-click that takes the Morph off
+        key("morph.wheel"), key("morph.ctrlped");
+        check(lit() == std::array{0.0f, 0.0f, 1.0f}, "CTRLPED puts WHEEL out");
+        const auto at = press(editor, {freq.x * k, freq.y * k});
+        editor.mouseWheelMove(at, {0.0f, -0.234375f, false, false, false});
+        check(near(depths("synth.a.filter.freq")[2], -4.0f / 127.0f), "a notch down: four steps under the start");
+        editor.mouseDown(at), editor.mouseUp(at), editor.mouseDown(at), editor.mouseUp(at), editor.mouseDoubleClick(at);
+        check(depths("synth.a.filter.freq")[2] == 0.0f && near(depths("synth.a.filter.freq")[0], 2.0f * step), "a double-click: no Morph from it, WHEEL's kept");
+
+        // a control no Morph moves turns as ever
+        const float master = param("master.level")->getValue();
+        param("master.level")->setValueNotifyingHost(0.5f);
+        turnUp(editor, knobOf("master.level"));
+        check(near(param("master.level")->getValue(), 0.5f + step) && depths("master.level") == none, "MASTER LEVEL is no destination: it turns");
+        param("master.level")->setValueNotifyingHost(master);
+
+        // nothing turned, nothing stored: Escape, a second click; and another page ends it
+        processor.clearMorphs(MorphSource::wheel);
+        key("morph.at");
+        check(editor.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)) && lit() == none && inkOf(editor, "menu") == page, "Escape puts it out");
+        key("morph.at"), key("morph.at");
+        check(lit() == none && depths("synth.a.filter.freq") == none && valuesOf(processor) == values, "neither it nor a second click stores a thing");
+        check(!editor.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)), "calibration: with none lit Escape is not ours");
+        key("morph.at");
+        click(editor, editor.menuParts().list.getCentre());
+        check(lit() == none, "EXIT puts it out");
+        key("morph.at");
+        click(editor, lampCentre("menu/SET KEY"));
+        check(lit() == none && !editor.menuParts().points[0].isEmpty(), "another page too");
+        click(editor, editor.menuParts().list.getCentre());
+
+        // the host moves a key: the page follows it
+        param("morph.at")->setValueNotifyingHost(1.0f);
+        editor.onFrame();
+        turnUp(editor, freq);
+        check(near(depths("synth.a.filter.freq")[1], step), "a key the host lights assigns too");
+        param("morph.at")->setValueNotifyingHost(0.0f);
+        editor.onFrame();
+        check(!editor.menuParts().title.isEmpty(), "and put out, the program is back");
+        processor.clearMorphs(MorphSource::aftertouch);
     }
 
     // the knob that turns, by its name and value under the loaded program, whatever the MENU display had open

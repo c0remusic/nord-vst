@@ -164,7 +164,7 @@ struct LayerAt {
     switch (lamp.kind) {
     case Lamp::none:
     case Lamp::action: return false;
-    case Lamp::morph: return focus.morphed && focus.morphed(p);
+    case Lamp::morph: return focus.glow && focus.glow(p) > 0.0f;
     case Lamp::on: return value(p) > 0.5f && !idle(p, value);
     case Lamp::typed: return value(p) > 0.5f && typeNamesIt(lamp, p, value);
     case Lamp::show:   // with an option, a level off 0 (from its first step of 127) while that toggle is on
@@ -198,6 +198,12 @@ struct LayerAt {
     case Lamp::page: return focus.page == lamp.param;
     }
     return false;
+}
+
+// How bright it is, 0 to 1: a Morph's follows it, any other is dark or full.
+[[nodiscard]] inline float glow(const LampPart& lamp, const Values& value, const panel::Focus& focus) {
+    if (lamp.kind == Lamp::morph) return focus.glow ? focus.glow(resolved(lamp.param, focus)) : 0.0f;
+    return lit(lamp, value, focus) ? 1.0f : 0.0f;
 }
 
 // A level ladder is its layer's peak meter (the user's decision of 2026-12-15; the Stage 4's shows the
@@ -312,6 +318,15 @@ inline constexpr MorphKey kMorphKeys[] = {{"morph.wheel", "Wheel"}, {"morph.at",
     int sources = 0;
     for (int i = 0; i < int(std::size(kMorphKeys)); ++i) sources |= int(value(kMorphKeys[i].param) > 0.5f) << i;
     return sources;
+}
+
+// The edits that leave source `one` (a set of one, or 0) alone lit: the firmware assigns one at a time.
+[[nodiscard]] inline std::vector<Edit> lightMorph(int one, const Values& value) {
+    std::vector<Edit> edits;
+    const int now = litMorphs(value);
+    for (int i = 0; i < int(std::size(kMorphKeys)); ++i)
+        if ((now ^ one) >> i & 1) edits.push_back({kMorphKeys[i].param, float(one >> i & 1)});
+    return edits;
 }
 
 // The source of MORPH ASSIGN key `button`, as a set of one; none for any other button.
@@ -538,9 +553,23 @@ struct Hint {
     return std::nullopt;
 }
 
+// The text of control `param`'s place `at` (0 to 1); empty for one knobHint does not name.
+[[nodiscard]] inline std::string textAt(const std::string& param, const Values& value, float at) {
+    const auto hint = knobHint(param, [&](std::string_view id) { return id == param ? at : value(id); });
+    return hint ? hint->value : std::string();
+}
+
+// The same for a Morph being set: the control's place and its Morph's `end` (0 to 1), "start|end" as the
+// firmware's (0xC00E2934, OS v1.66, read 2026-12-22).
+[[nodiscard]] inline std::optional<Hint> morphHint(const std::string& param, const Values& value, float end) {
+    auto hint = knobHint(param, value);
+    if (hint) hint->value += "|" + textAt(param, value, end);
+    return hint;
+}
+
 // What the program browser and the stepping encoders ask the editor to do: they move
 // no parameter (a program is a file).
-enum class Command { none, programPage, programBank, programStore, pianoStep, programStep, sampleStep, sampleGroup, list, clearMorph, soundInit, page, sampleInfo, pianoType, splitMid, delayTap, followFx };
+enum class Command { none, programPage, programBank, programStore, pianoStep, programStep, sampleStep, sampleGroup, list, morph, clearMorph, soundInit, page, sampleInfo, pianoType, splitMid, delayTap, followFx };
 
 // Whether the layer SYNTH FOCUS chooses plays ANALOG rather than SAMPLES.
 [[nodiscard]] inline bool synthAnalog(const Values& value, const panel::Focus& focus) {
@@ -620,9 +649,10 @@ inline constexpr float kLabelPadX = 6.0f, kLabelPadY = 9.0f;
                 t.step = b.action == Button::pageOn ? 1 : -1;
                 return t;
             }
-            if (const int source = shift ? morphKey(b) : 0) {   // Shift + a MORPH ASSIGN key (manual p. 39)
-                t.command = Command::clearMorph;
-                t.morphs = source;
+            if (const int source = morphKey(b)) {   // Shift clears its Morphs (manual p. 39)
+                t.command = shift ? Command::clearMorph : Command::morph;
+                if (shift) t.morphs = source;
+                else t.edits = lightMorph(litMorphs(value) & source ? 0 : source, value);
                 return t;
             }
             if (b.action == Button::follow) {

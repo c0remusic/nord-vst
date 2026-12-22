@@ -82,8 +82,8 @@ inline constexpr std::array<std::string_view, menu::kSorts> kSortNames{"Num", "A
         for (int i = 0; i < layers; ++i) b.layers[std::size_t(i)] = {kWidth - 13 * (layers - i), 0, kWidth - 13 * (layers - i) + 12, 9};
         return b;
     }
-    b.browse = {28, keys, 72, bottom};
-    b.menu = {74, keys, 99, bottom};
+    b.browse = {27, keys, 65, bottom};   // each as wide as its key is drawn, a dark column between them
+    b.menu = {67, keys, 99, bottom};
     const auto line = [&](int y0, int y1, bool arrows) {
         MenuBoxes::Place p{{0, y0, arrows ? 109 : right, y1}, {}, {}, {}};
         if (arrows) p.back = {110, y0, 118, y1}, p.on = {119, y0, right, y1};
@@ -98,7 +98,7 @@ inline constexpr std::array<std::string_view, menu::kSorts> kSortNames{"Num", "A
         p.lamp = {0, p.row.y0, 8, p.row.y1};
         p.row.x0 = 9;
     }
-    if (note) b.note = {101, keys, right, bottom};
+    if (note) b.note = {101, Oled::kKeyTop, right, bottom};   // as drawn: filled to the edge, where a centred key stops a dot short
     return b;
 }
 
@@ -133,12 +133,6 @@ namespace menu_screen {
 // a piano's keys and a saw wave, in front of the two sounds: the Stage 4's icons, traced from its photograph
 inline constexpr std::array<std::string_view, 7> kPianoIcon{"#.#.#.#.", "#.#.#.#.", "#.#.#.#.", "#.#.#.#.", "#.#.#.#.", "########", "########"};
 inline constexpr std::array<std::string_view, 7> kSynthIcon{"########", "#.######", "#..#####", "#.#.####", "#.##.###", "#.###.##", "########"};
-
-inline void icon(Oled& o, int x, int y, const std::array<std::string_view, 7>& rows, bool on) {
-    for (int r = 0; r < 7; ++r)
-        for (int i = 0; i < int(rows[std::size_t(r)].size()); ++i)
-            if (rows[std::size_t(r)][std::size_t(i)] == '#') o.dot(x + i, y + r, on);
-}
 
 /** A key whose box a click hits: centred in it. */
 inline void key(Oled& o, const Box& b, std::string_view name) { o.key((b.x0 + b.x1) / 2, name); }
@@ -183,7 +177,7 @@ inline void program(Oled& o, const MenuView& v) {
         if (!ink) o.fill({0, box.row.y0, kWidth - 1, box.row.y1});
         const int y = (box.row.y0 + box.row.y1) / 2 - 3;   // a text of 7
         o.lamp(2, y + 1, shown.on, ink);
-        icon(o, 10, y, place.piano ? kPianoIcon : kSynthIcon, ink);
+        o.drawing(10, y, place.piano ? kPianoIcon : kSynthIcon, ink);
         o.text(21, y, place.letter, ink);
         o.text(30, y, Oled::fitted(shown.sound.empty() ? "-" : shown.sound, box.row.x1 - 31), ink);
         o.arrow(box.back, -1, 0, ink);
@@ -191,8 +185,8 @@ inline void program(Oled& o, const MenuView& v) {
     }
     key(o, b.list, "LIST");
     key(o, b.browse, "BROWSE");
-    key(o, b.menu, "MENU");
-    if (v.note) key(o, b.note, "NOTE");
+    key(o, b.menu, "SETUP");
+    if (v.note) o.key(b.note, "NOTE");
 }
 
 inline void list(Oled& o, const MenuView& v) {

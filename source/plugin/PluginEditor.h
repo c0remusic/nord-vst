@@ -70,7 +70,7 @@ public:
     // host, which owns its keyboard.
     bool keyPressed(const juce::KeyPress&) override;
     bool keyStateChanged(bool isKeyDown) override;
-    void focusLost(FocusChangeType) override;
+    void focusOfChildComponentChanged(FocusChangeType) override;
 
     /** Shows the browser window, as a click on the MENU display's BROWSE key does (and
         rack-render's --browse). */
@@ -115,10 +115,10 @@ public:
         // STORE PROGRAM AS's characters and soft keys; STORE PROGRAM TO's STORE, with ◄ ► ▲ ▼
         std::array<juce::Rectangle<float>, nordvst::oled::kLetterRows * nordvst::oled::kLetterColumns> letters;
         juce::Rectangle<float> letterCase, category, erase, insert, store;
-        // the program view's MENU; the settings page's rows, its row's ◄ ►, RESET and YES (with the title's ◄ ►)
+        // the program view's MENU; the settings page's rows, its row's ◄ ►, RESET, NO and YES (with the title's ◄ ►)
         juce::Rectangle<float> menu;
         std::array<juce::Rectangle<float>, nordvst::settings::kLayers> settings;
-        juce::Rectangle<float> less, more, reset, yes;
+        juce::Rectangle<float> less, more, reset, no, yes;
     };
     [[nodiscard]] MenuParts menuParts() const;
 
@@ -129,6 +129,7 @@ public:
         juce::Rectangle<int> part;
         bool above = false;
         bool unbuilt = false;   // its function is not built (HoverText.h)
+        bool live = false;      // a Morph's values, which move with its sources
     };
     [[nodiscard]] Hover hoverAt(juce::Point<float>) const;
     /** The part under the mouse's, which hoverTip_ asks for. */
@@ -173,10 +174,10 @@ private:
         after its last move. */
     std::optional<nordvst::rack::Hint> hint_;
     juce::uint32 hintUntil_ = 0;
-    void showHint(const std::string& param);
+    void showHint(const std::string& param, std::optional<nordvst::panel::MorphSource> source = {});
 
     /** The page open on the MENU display over the program or a list (MenuPages.h). */
-    enum class Page { none, pianoInfo, split, clock, transpose, storeAs, storeCategory, storeTo, bend, settings };
+    enum class Page { none, pianoInfo, split, clock, transpose, storeAs, storeCategory, storeTo, bend, settings, morph };
     Page page_ = Page::none;
     int splitPoint_ = 1;       // KEYBOARD SPLIT's cell the dial moves: a point (Low, Mid, High)
     bool splitFade_ = false;   // and its crossfade rather than its note
@@ -186,7 +187,7 @@ private:
     void stepSplit(int direction);
     void splitDown(juce::Point<float> at);
     // a Page as its lamp names it (RackLayout.h Lamp::page): STORE AS's is lit until the program is stored
-    static constexpr std::array<std::string_view, 10> kPageNames{"", "piano.info", "split", "clock", "transpose", "store.as", "store.as", "store.as", "bend", "settings"};
+    static constexpr std::array<std::string_view, 11> kPageNames{"", "piano.info", "split", "clock", "transpose", "store.as", "store.as", "store.as", "bend", "settings", "morph"};
     /** The settings page (ticket 25, SettingsScreen.h): the page and row shown, and RESET asking. */
     nordvst::settings::Page settingsPage_ = nordvst::settings::Page::system;
     int settingsRow_ = 0;
@@ -256,10 +257,14 @@ private:
     struct Shown {
         std::vector<int> knobs;            // a knob's film frame
         std::vector<float> faders;         // a fader cap's rack y
-        std::vector<bool> arrows, lamps;   // lit
+        std::vector<bool> arrows;          // lit
+        std::vector<int> lamps;            // how bright, 0 to kLampFull: a Morph's follows it, any other is dark or full
+        std::vector<std::pair<std::size_t, juce::String>> morphs;   // the Morph lamps: each its place in `lamps`, and its parameter
     };
+    static constexpr int kLampFull = 64;
+    [[nodiscard]] static int lampLevel(float glow) { return int(std::lround(glow * float(kLampFull))); }
     [[nodiscard]] Shown shown() const;
-    Shown shown_;   // as frameChanges() last saw it
+    Shown shown_;   // as frameChanges() last saw it, its Morph lamps read again at every frame, as the meters
     /** The level ladders, in rack::kLadders' order: each layer's level (rack::ladderFall, dB) and the
         segments it lights. frameChanges() alone moves them, apart from Shown: they move at every
         frame of a sound, and the rest need not be read again for it. */
@@ -287,6 +292,16 @@ private:
     [[nodiscard]] nordvst::rack::Values values() const;
     /** The layers FX FOCUS and SYNTH FOCUS choose. */
     [[nodiscard]] nordvst::panel::Focus focus() const;
+    /** The source the lit MORPH ASSIGN key assigns, none with its page away. */
+    [[nodiscard]] std::optional<nordvst::panel::MorphSource> litMorph() const;
+    /** The Morph that turning parameter `id` sets: the lit MORPH ASSIGN key's, on a control that takes one. */
+    [[nodiscard]] std::optional<nordvst::panel::MorphSource> assigning(const juce::String& id) const;
+    /** Where a turn of `knob` starts: its place, or the end of its Morph `source`. */
+    [[nodiscard]] float standing(const juce::RangedAudioParameter& knob, std::optional<nordvst::panel::MorphSource> source) const;
+    /** Moves `knob` to `value` (0 to 1), or the end of its Morph `source`, and says it on the display. */
+    void turn(juce::RangedAudioParameter& knob, float value, std::optional<nordvst::panel::MorphSource> source);
+    /** Tells the host its project changed though no parameter did. */
+    void tellHost();
     /** CLEAR MORPH: clears `sources` (RackGesture.h kMorphKeys' bits) and says which; with none, says how. */
     void clearMorphs(int sources);
     /** SOUND INIT on the layer SYNTH FOCUS chooses (SoundInit.h). */
@@ -311,9 +326,11 @@ private:
     enum class Walk { programs, samples, pianos, pianoPresets, synthPresets };
     // a Walk as the rack's LIST lamps and PRESET LIBRARY keys name it (RackLayout.h Lamp::list)
     static constexpr std::array<std::string_view, 5> kWalkNames{"programs", "samples", "pianos", "presets.piano", "presets.synth"};
-    // what each browser tab walks, in oled::kBrowserTabs order
-    static constexpr std::array<Walk, nordvst::oled::kBrowserTabs.size()> kTabWalks{Walk::programs, Walk::pianos, Walk::pianoPresets, Walk::samples,
+    // what each browser tab walks, in oled::kBrowserTabs order, the favourites' aside
+    static constexpr std::array<Walk, nordvst::oled::kFavouritesTab> kTabWalks{Walk::programs, Walk::pianos, Walk::pianoPresets, Walk::samples,
                                                                                     Walk::synthPresets};
+    /** The browser's tab that walks `w`. */
+    [[nodiscard]] static int tabOf(Walk w) { return int(std::find(kTabWalks.begin(), kTabWalks.end(), w) - kTabWalks.begin()); }
     /** The kind of patch `w` walks, in the sources' banks; none for a raw sound. */
     [[nodiscard]] static std::optional<nordvst::ns4::PatchKind> patchKind(Walk w);
     /** What the PROGRAM dial walks: the open list's, else the programs. */
@@ -340,8 +357,8 @@ private:
     void showList(std::optional<Walk> list);
     /** Takes hold of parameter `id`, which the mouse then drags. */
     void grab(const juce::String& id);
-    /** Puts `knob` at `value` (0 to 1) in a gesture of its own, and says it on the display. */
-    void turnTo(juce::RangedAudioParameter& knob, float value);
+    /** turn(), as a gesture of its own. */
+    void turnTo(juce::RangedAudioParameter& knob, float value, std::optional<nordvst::panel::MorphSource> source);
     /** What the open list shows: indexes into walked(walk()), in sort_'s order. A program's list is
         its source's (as PAGE and BANK move), so an address is there once. Kept until the list, the
         sort, the source or the files' categories change: the display asks every frame. */
@@ -436,10 +453,28 @@ private:
         from their files' heads on a worker when the editor opens; until they are, the window
         lists those items in one group, and shows the groups when they come. */
     nordvst::ProgramBrowser browser_;
-    Walk browsing_ = Walk::programs;   // what the window lists
+    Walk browsing_ = Walk::programs;   // what the window lists; on the favourites' tab, what the open group's are of
+    bool starred_ = false;             // it is on the favourites' tab
     Walk synthTab_ = Walk::synthPresets;   // the last of SYNTH's two tabs it had open
-    /** The window's layers and loaded item, as they are now. */
+    /** The window's layers, loaded item and stars, as they are now. */
     void refreshBrowser();
+    /** An item of the window, in the order of the names handed to it: file `index` of what `walk` walks (-1
+        missing: a favourite gone from the library), and the favourite it is, or would be. */
+    struct Item {
+        nordvst::Favourite favourite;
+        Walk walk;
+        int index;
+        bool star;
+    };
+    std::vector<Item> items_;
+    int starsShown_ = 0;             // the favourites' revision the window shows; 0 to show them again
+    juce::uint32 starsReadAt_ = 0;   // when their file was last looked at
+    static constexpr juce::uint32 kStarsMs = 500;
+    /** Each file `w` walks, as a favourite. */
+    [[nodiscard]] std::vector<nordvst::Favourite> asFavourites(Walk w) const;
+    /** Hands the window the items' stars; on the favourites' tab, the items too. */
+    void showStars();
+    void toggleStar(int item);
     // The item open() asked for and the processor has not opened yet (openLater decodes it on a
     // worker), or refused: listing() puts it as the current one, so the next step goes on from it.
     struct Opening {
@@ -475,6 +510,7 @@ private:
     /** What is being dragged: a parameter, or a stepping encoder. */
     juce::RangedAudioParameter* dragging_ = nullptr;
     float dragStart_ = 0.0f;
+    std::optional<nordvst::panel::MorphSource> dragMorph_;   // the drag moves this Morph's end, not the parameter
     // The knob the last press grabbed, kept past its release: JUCE sends a double-click after the
     // second mouseUp, which has let go of dragging_
     juce::RangedAudioParameter* pressedKnob_ = nullptr;

@@ -245,7 +245,11 @@ int main() {
         processor.getStateInformation(project);
         const auto reopened = std::make_unique<NordVstProcessor>();
         reopened->setStateInformation(project.getData(), int(project.getSize()));
-        check(all(*reopened, kInstance) == all(processor, kInstance), "a project keeps them");
+        // MORPH ASSIGN's keys apart: an assignment under way is no setting
+        constexpr const char* kKeys[] = {"morph.wheel", "morph.at", "morph.ctrlped"};
+        check(all(*reopened, kKeys) == std::vector<float>(3, 0.0f), "a project opens with no MORPH ASSIGN key lit");
+        put(processor, kKeys, 0.0f);
+        check(all(*reopened, kInstance) == all(processor, kInstance), "and keeps the others");
     }
 
     {

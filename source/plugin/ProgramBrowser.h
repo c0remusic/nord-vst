@@ -5,8 +5,11 @@
 // the section presets are their sources, shown a bank at a time: bank tabs and the bank's 64 places under
 // them, each with its address. The sounds' groups are Nord's sample categories and piano types
 // (nsmp/category.hpp), their items listed on the right. A click on an item opens it and leaves the
-// window open; Escape or EXIT puts it away. Typing searches: the right lists every item of the tab whose
-// name holds what is typed, in the groups' order, until Escape clears it or a group is chosen.
+// window open; Escape or EXIT puts it away. A click in SEARCH takes the keyboard, until Enter, Escape or
+// a click elsewhere: the right lists every item of the tab whose name holds what is typed, in the groups'
+// order, until Escape clears it or a group is chosen. Other keys are the host's, Escape aside. A name
+// too long for its place is cut there, and whole under the mouse at rest (the editor's HoverTip). The
+// star at the right of an item sets or clears it as a favourite (Favourites.h); the last tab lists those.
 
 #include "BrowserScreen.h"
 #include "DotsPicture.h"
@@ -24,7 +27,7 @@
 
 namespace nordvst {
 
-class ProgramBrowser : public juce::Component {
+class ProgramBrowser : public juce::Component, public juce::TooltipClient {
 public:
     struct Group {
         juce::String name;
@@ -43,11 +46,15 @@ public:
     }
 
     std::function<void(int, bool)> onOpen;   // an item's index in the names, and whether Shift was held
+    std::function<void(int)> onStar;   // an item's star pressed, its index in the names
     std::function<void(int)> onTab;    // a tab pressed, its index in oled::kBrowserTabs
+    std::function<void(int)> onGroup;  // a group chosen
     std::function<void(int)> onPlace;  // a layer chosen, its index in what setPlaces() was handed
     std::function<void(int)> onLamp;   // its square pressed
     std::function<void()> onFolder;    // FOLDER
     std::function<void()> onClose;
+    std::function<void()> onTyping;    // SEARCH takes the keyboard
+    std::function<void(juce::Rectangle<int>)> onHover;   // the part getTooltip() names, in the window's pixels
 
     explicit ProgramBrowser(juce::Colour ink) : ink_(ink) {
         setOpaque(true);
@@ -59,9 +66,7 @@ public:
     void show(int tab, std::optional<ns4::PatchKind> grid, std::vector<Group> groups, const juce::StringArray& names, int current) {
         tab_ = tab;
         grid_ = grid;
-        groups_ = std::move(groups);
-        names_.clear();
-        for (const auto& n : names) names_.push_back(text(n));
+        fill(std::move(groups), names);
         current_ = current;
         const auto at = find(groups_, current);
         const int group = at ? int(at->first) : groups_.empty() ? -1 : 0;
@@ -69,6 +74,33 @@ public:
         scrollGroups(group - groupRows() + 1);   // far enough to show it
         choose(group);
         if (!query_.empty()) search(query_);   // a search goes on over another tab
+    }
+
+    // Other items in the groups shown (a favourite set or cleared): the group, the search and the
+    // place in the list stay.
+    void refill(std::vector<Group> groups, const juce::StringArray& names) {
+        const int first = first_;
+        fill(std::move(groups), names);
+        if (!query_.empty()) search(query_);
+        first_ = first;
+        scrollList(0);   // held inside the list
+        repaint();
+    }
+    // Opens group `g`, at the bank or the column of the loaded item when it holds it.
+    void choose(int g) {
+        group_ = g;
+        first_ = 0;
+        if (const auto at = find(groups_, current_); at && int(at->first) == g) {
+            if (grid_) first_ = int(at->second) / ns4::kSlotsPerBank * ns4::kSlotsPerBank;
+            else scrollList(int(at->second) / oled::kListRows);
+        }
+        repaint();
+    }
+
+    // What the window says of each item of the names.
+    void setMarks(std::vector<oled::BrowserView::Mark> marks) {
+        marks_ = std::move(marks);
+        repaint();
     }
 
     [[nodiscard]] const std::string& query() const { return query_; }
@@ -104,6 +136,7 @@ public:
         for (const auto& g : groups_)
             v.groups.push_back({text(g.name), int(std::count_if(g.items.begin(), g.items.end(), [](int i) { return i >= 0; }))});
         v.query = query_;
+        v.typing = typing_;
         v.group = query_.empty() ? group_ : -1;
         v.groupTop = groupTop_;
         v.banks = banks();
@@ -120,12 +153,29 @@ public:
                 name = ns4::address({*grid_, int(at->second) / ns4::kSlotsPerBank, int(at->second) % ns4::kSlotsPerBank}) + " " + name;
             if (item >= 0 && item == current_) v.current = i - v.first;
             v.cells.push_back(std::move(name));
+            v.marks.push_back(item < 0 ? oled::BrowserView::Mark{false, false, false} : std::size_t(item) < marks_.size() ? marks_[std::size_t(item)] : oled::BrowserView::Mark{});
         }
         return v;
     }
     [[nodiscard]] oled::BrowserBoxes boxes() const { return oled::browserBoxes(view()); }
     [[nodiscard]] juce::Rectangle<float> place(const oled::Box& b) const {
         return placed(b, getLocalBounds().toFloat(), oled::kBrowserWidth);
+    }
+
+    // What the hover text says at `at`, and of which part: the favourites' tab, a star, or a name cut, whole.
+    [[nodiscard]] oled::CutName hintAt(juce::Point<float> at) const {
+        const auto v = view();
+        const auto b = oled::browserBoxes(v);
+        const auto hit = [&](const oled::Box& box) { return place(box).contains(at); };
+        if (const auto& tab = b.tabs[oled::kFavouritesTab]; hit(tab)) return {std::string(oled::kFavouritesHint), tab};
+        for (std::size_t i = 0; i < b.stars.size(); ++i)
+            if (hit(b.stars[i])) return {std::string(v.marks[i].star ? oled::kUnstarHint : oled::kStarHint), b.stars[i]};
+        return oled::cutName(v, b, hit);
+    }
+    juce::String getTooltip() override {
+        const auto hint = hintAt(getMouseXYRelative().toFloat());
+        if (!hint.name.empty() && onHover) onHover(place(hint.part).getSmallestIntegerContainer());
+        return juce::String(hint.name);
     }
 
     void paint(juce::Graphics& g) override {
@@ -140,6 +190,7 @@ public:
             const auto it = std::find_if(parts.begin(), parts.end(), hit);
             return it == parts.end() ? -1 : int(it - parts.begin());
         };
+        setTyping(hit(b.search));
         if (const int t = among(b.tabs); t >= 0) {
             if (onTab) onTab(t);
         } else if (const int lamp = among(b.lamps); lamp >= 0) {
@@ -161,9 +212,12 @@ public:
         } else if (const int r = among(b.groups); r >= 0) {
             query_.clear();
             choose(groupTop_ + r);
+            if (onGroup) onGroup(group_);
         } else if (const int bank = among(b.banks); bank >= 0) {
             first_ = bank * ns4::kSlotsPerBank;
             repaint();
+        } else if (const int star = among(b.stars); star >= 0) {
+            if (onStar) onStar(listed()[std::size_t(first_ + star)]);
         } else if (const int c = among(b.cells); c >= 0) {
             if (const int item = listed()[std::size_t(first_ + c)]; item >= 0 && onOpen) onOpen(item, e.mods.isShiftDown());
         }
@@ -180,11 +234,28 @@ public:
         else scrollList(direction);
     }
 
-    // Escape clears the search, or puts the window away when there is none; a character extends it.
+    // Whether what is typed goes to the search box; the editor ends it for a click outside the window.
+    void setTyping(bool on) {
+        if (on == typing_) return;
+        typing_ = on;
+        if (on && onTyping) onTyping();
+        repaint();
+    }
+    void focusLost(FocusChangeType) override { setTyping(false); }
+    void visibilityChanged() override { setTyping(false); }
+
+    // Escape clears the search, else leaves its box, else puts the window away. The other keys type, in
+    // the box only: outside it they are the host's.
     bool keyPressed(const juce::KeyPress& key) override {
         if (key == juce::KeyPress::escapeKey) {
             if (!query_.empty()) search({});
+            else if (typing_) setTyping(false);
             else if (onClose) onClose();
+            return true;
+        }
+        if (!typing_) return false;
+        if (key == juce::KeyPress::returnKey) {
+            setTyping(false);
             return true;
         }
         if (key == juce::KeyPress::backspaceKey) {
@@ -196,23 +267,18 @@ public:
         search(query_ + char(c));
         return true;
     }
-    // The letters are the search's, not the computer keyboard's notes (the editor's).
-    bool keyStateChanged(bool) override { return true; }
+    // Letters typed are the search's, not the computer keyboard's notes (the editor's, or the host's).
+    bool keyStateChanged(bool) override { return typing_; }
 
 private:
     static constexpr int kGroupStep = 10;
 
     static std::string text(const juce::String& name) { return oled::shown(name.toStdString()); }
 
-    // Opens group `g`, at the bank or the column of the loaded item when it holds it.
-    void choose(int g) {
-        group_ = g;
-        first_ = 0;
-        if (const auto at = find(groups_, current_); at && int(at->first) == g) {
-            if (grid_) first_ = int(at->second) / ns4::kSlotsPerBank * ns4::kSlotsPerBank;
-            else scrollList(int(at->second) / oled::kListRows);
-        }
-        repaint();
+    void fill(std::vector<Group> groups, const juce::StringArray& names) {
+        groups_ = std::move(groups);
+        names_.clear();
+        for (const auto& n : names) names_.push_back(text(n));
     }
     // The tab's items whose name holds `query`, case aside; the groups' again when it is empty.
     void search(std::string query) {
@@ -256,9 +322,11 @@ private:
     int to_ = -1;
     std::vector<Group> groups_;
     std::vector<std::string> names_;
+    std::vector<oled::BrowserView::Mark> marks_;   // of names_
     int current_ = -1, group_ = -1;
     int groupTop_ = 0, first_ = 0;   // the first group shown, and the first of listed(): a bank's, or a column's
     std::string query_;               // what is typed
+    bool typing_ = false;             // SEARCH has the keyboard
     std::vector<int> found_;          // the items whose name holds it
     float wheel_ = 0.0f;              // turned and not yet a notch
     DotsPicture picture_;

@@ -143,6 +143,48 @@ int main() {
     check(outside(quiet, last, {}) == 0 && falls > 1, "with no sound the ladder falls to dark, step by step");
     check(stray == 0, "each fall draws inside its region");
 
+    // a Morph's lamp follows its source, no parameter moved, and repaints its box alone; a source back where it was
+    // gives the picture back. Known-bad: a frameChanges() that sees parameters only, and a lamp lit or dark.
+    {
+        namespace rack = nordvst::rack;
+        const auto wheel = [&](int value) {
+            juce::MidiBuffer cc;
+            cc.addEvent(juce::MidiMessage::controllerEvent(1, 1, value), 0);
+            processor.processBlock(audio, cc);
+        };
+        const juce::String freq = "synth.a.filter.freq";
+        processor.state().getParameter(freq)->setValueNotifyingHost(0.5f);
+        wheel(0);
+        processor.setMorphDepth(nordvst::panel::MorphSource::wheel, freq, 0.3f);
+        (void) editor.frameChanges();
+        const auto rest = snapshot();
+        const float s = float(editor.getWidth()) / rack::kRackWidth;
+        const auto& lamp = *std::find_if(std::begin(rack::kLamps), std::end(rack::kLamps),
+                                         [](const auto& l) { return l.kind == rack::Lamp::morph && l.param == std::string_view("synth.filter.freq"); });
+        const juce::Point<int> at(int(lamp.x * s), int(lamp.y * s));
+        const auto green = [&](const juce::Image& image) { return int(image.getPixelAt(at.x, at.y).getGreen()); };
+        std::vector<int> greens{green(rest)};
+        auto before = rest;
+        int strays = 0, boxes = 0;
+        for (const int value : {40, 80, 127, 0}) {
+            wheel(value);
+            const auto region = editor.frameChanges();
+            const auto now = snapshot();
+            strays += outside(before, now, region);
+            boxes += region.getNumRectangles() == 1 && region.containsPoint(at) && region.getBounds().getWidth() < 80;
+            greens.push_back(green(now));
+            before = now;
+        }
+        check(strays == 0 && boxes == 4, "each move of the wheel repaints the lamp's box alone: " + std::to_string(boxes) + " of 4");
+        check(greens[0] < greens[1] && greens[1] < greens[2] && greens[2] < greens[3] && greens[4] == greens[0],
+              "the lamp brightens with the wheel: green " + std::to_string(greens[0]) + " " + std::to_string(greens[1]) + " " + std::to_string(greens[2]) + " " + std::to_string(greens[3]));
+        wheel(0);
+        check(editor.frameChanges().isEmpty(), "the wheel still, nothing repaints");
+        processor.setMorphDepth(nordvst::panel::MorphSource::wheel, freq, 0.0f);
+        (void) editor.frameChanges();
+        check(green(snapshot()) < greens[0], "no Morph: dark, under the floor");
+    }
+
     // the MASTER CLOCK page: TAP/SET opens it and is the first tap, its parts set the clock, and the beat
     // repaints the display alone, no parameter moved
     {

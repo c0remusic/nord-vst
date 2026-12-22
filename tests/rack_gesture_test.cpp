@@ -916,7 +916,7 @@ int main() {
     {
         State x;
         p::Focus b("synth", "b", "c");
-        b.morphed = [](const std::string& id) { return id == "synth.b.filter.freq" || id == "synth.c.delay.mix"; };
+        b.glow = [](const std::string& id) { return id == "synth.b.filter.freq" ? 0.15f : id == "synth.c.delay.mix" ? 1.0f : 0.0f; };
         std::string lit;
         int morphs = 0;
         p::Focus a = b;
@@ -926,6 +926,7 @@ int main() {
             ++morphs;
             const std::string param = l.param;
             if (r::lit(l, x.values(), b)) lit += param + " ";
+            check(r::glow(l, x.values(), b) == b.glow(r::resolved(l.param, b)), param + ": as bright as its Morph");
             check(!r::lit(l, x.values(), a), param + ": layer A has no Morph, its lamp is dark");
             check(std::string(l.sprite).starts_with("lamp_green"), param + ": its lamp is green");
             const auto away = [&](const r::Knob& k) { return std::hypot(k.x - l.x, k.y - l.y); };
@@ -941,7 +942,18 @@ int main() {
         };
         const auto words = [&] { return r::hit((clear.label[0] + clear.label[2]) / 2, (clear.label[1] + clear.label[3]) / 2, x.values(), b); };
         check(at(true).command == r::Command::clearMorph && at(true).morphs == 2 && at(true).edits.empty(), "Shift + A.T. clears A.T.'s, and leaves its key");
-        check(at(false).command == r::Command::none && at(false).edits.size() == 1, "calibration: without Shift the key lights");
+        const auto pressed = [&] { return at(false); };
+        check(pressed().command == r::Command::morph && pressed().edits == std::vector<r::Edit>{{"morph.at", 1.0f}}, "without Shift: it lights, to assign");
+        x.raw["morph.wheel"] = 1.0f;
+        x.apply(pressed().edits);
+        check(r::litMorphs(x.values()) == 2, "alone: WHEEL goes out");
+        x.apply(pressed().edits);
+        check(r::litMorphs(x.values()) == 0, "and out again");
+        x.raw["synth.b.filter.freq"] = 0.0f;
+        const auto start = r::knobHint("synth.b.filter.freq", x.values()), both = r::morphHint("synth.b.filter.freq", x.values(), 1.0f);
+        x.raw["synth.b.filter.freq"] = 1.0f;
+        const auto end = r::knobHint("synth.b.filter.freq", x.values());
+        check(both->label == start->label && both->value == start->value + "|" + end->value && start->value != end->value, "a Morph being set: " + both->label + " " + both->value);
         check(words().command == r::Command::clearMorph && words().morphs == 0, "CLEAR MORPH with no key lit names no source");
         x.raw["morph.wheel"] = x.raw["morph.ctrlped"] = 1.0f;
         check(words().morphs == 5, "with WHEEL and CTRLPED lit, those two");

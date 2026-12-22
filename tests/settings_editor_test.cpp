@@ -1,6 +1,6 @@
-// The settings page in the real editor (nord-plugin ticket 25), clicked headless: MENU opens it, the
+// The settings page in the real editor (nord-plugin ticket 25), clicked headless: SETUP opens it, the
 // title's ◄ ► turn its pages, a row's ◄ ► set the processor's settings, the window takes its
-// size, RESET asks before it puts everything back, and its EXIT goes back to the page.
+// size, RESET asks before it puts everything back, and its NO goes back to the page.
 //
 // The settings file and the patch folder are the test's own, in the temporary directory.
 
@@ -51,10 +51,10 @@ int main() {
     NordVstEditor editor(processor);
     const int width = editor.getWidth();
 
-    check(!editor.menuParts().menu.isEmpty() && editor.hoverAt(editor.menuParts().menu.getCentre()).text.isNotEmpty(),
-          "the program view has MENU, and its hover text");
+    const auto says = [&](juce::Rectangle<float> part, const char* word) { return editor.hoverAt(part.getCentre()).text.startsWith(word); };
+    check(!editor.menuParts().menu.isEmpty() && says(editor.menuParts().menu, "SETUP"), "the program view has SETUP, and its hover text");
     click(editor, editor.menuParts().menu);
-    check(rowsShown(editor) == 2, "MENU opens SYSTEM: Window and Sounds");
+    check(rowsShown(editor) == 2, "SETUP opens SYSTEM: Window and Folder");
     click(editor, editor.menuParts().on);
     check(rowsShown(editor) == 5, "its ► turns to MIDI: a row a layer");
 
@@ -82,9 +82,9 @@ int main() {
     check(editor.getWidth() == width * 125 / 100, "the window at 125 %: " + std::to_string(editor.getWidth()) + " px");
 
     click(editor, editor.menuParts().reset);
-    check(!editor.menuParts().yes.isEmpty(), "RESET asks");
-    click(editor, editor.menuParts().list);
-    check(rowsShown(editor) == 2 && editor.menuParts().yes.isEmpty(), "its EXIT goes back to SYSTEM, nothing reset");
+    check(!editor.menuParts().yes.isEmpty() && says(editor.menuParts().no, "NO") && says(editor.menuParts().yes, "YES"), "RESET asks: NO or YES");
+    click(editor, editor.menuParts().no);
+    check(rowsShown(editor) == 2 && editor.menuParts().yes.isEmpty(), "its NO goes back to SYSTEM, nothing reset");
     check(NordVstProcessor::globalSettings().scale == 2, "nothing reset");
     click(editor, editor.menuParts().reset);
     click(editor, editor.menuParts().yes);

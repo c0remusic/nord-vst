@@ -15,6 +15,7 @@
 #include "../nsmp/player.hpp"
 #include "../synth/arp.h"
 #include "../synth/synth_layers.h"
+#include "Favourites.h"
 #include "LatestJob.h"
 #include "PianoTypes.h"
 #include "PanelBridge.h"
@@ -213,6 +214,9 @@ public:
         from the settings file at the first call, written to it by each set. */
     [[nodiscard]] static nordvst::settings::Global globalSettings();
     static void setGlobalSettings(const nordvst::settings::Global&);
+    /** The browser's favourites, for every instance: favourites.xml, beside the settings file (none
+        without one: they last as long as the process). Message thread only. */
+    [[nodiscard]] static nordvst::Favourites& favourites();
     /** Their followFx alone, cheap enough for every frame. */
     [[nodiscard]] static bool followsFx();
     /** The settings file: the plugin's `%APPDATA%\Nord VST\settings.xml` (on a Mac, under ~/Library/Application
@@ -299,8 +303,10 @@ public:
     void writeImported(std::initializer_list<const nordvst::panel::Imported*> imports);
     [[nodiscard]] float morphDepth(nordvst::panel::MorphSource,
                                    const juce::String& id) const;
-    /** Whether a Morph moves parameter `id`: a depth from any of the three sources. */
-    [[nodiscard]] bool morphed(const juce::String& id) const;
+    /** Whether MORPH ASSIGN takes parameter `id`: one of the manual's destinations (p. 38), MASTER LEVEL not among them. */
+    [[nodiscard]] bool morphable(const juce::String& id) const { return id != "master.level" && morphOf(id) != nullptr; }
+    /** Layer parameter `id` and its Morphs, its sources as its layer hears them; an empty one when no Morph moves it. */
+    [[nodiscard]] nordvst::panel::Morph morph(const juce::String& id) const;
     /** Clears every Morph of `source`, for every layer (CLEAR MORPH, manual p. 39). */
     void clearMorphs(nordvst::panel::MorphSource source);
 

@@ -259,6 +259,11 @@ target_compile_definitions(w2_osc_test PRIVATE
     W2_OSC_DATA="${CMAKE_CURRENT_SOURCE_DIR}/docs/research/data/wave2/")
 add_test(NAME w2_osc COMMAND w2_osc_test ${CMAKE_CURRENT_SOURCE_DIR}/content/wave2/fm_words.bin)
 
+# Its loops on four samples at once against the scalar port, every routine.
+add_executable(w2_osc_lanes_test tests/w2_osc_lanes_test.cpp)
+target_link_libraries(w2_osc_lanes_test PRIVATE nordvst_nsmp)
+add_test(NAME w2_osc_lanes COMMAND w2_osc_lanes_test ${CMAKE_CURRENT_SOURCE_DIR}/content/wave2/fm_words.bin)
+
 # The Wave 2 wave table routine, word for word, on the tables of the user's Wave 2 OS image
 # (wave2-port ticket 83).
 add_executable(w2_wavetable_test tests/w2_wavetable_test.cpp)
@@ -711,6 +716,22 @@ if(NORDVST_BUILD_PLUGIN)
     target_compile_options(nordvst_wait_bench PRIVATE /Zi)
     target_link_options(nordvst_wait_bench PRIVATE /DEBUG /OPT:REF /OPT:ICF)
 
+    # What each program costs to play (v1's criterion 6): a tool, not a test.
+    juce_add_console_app(nordvst_cpu_bench PRODUCT_NAME "cpu-bench")
+    target_sources(nordvst_cpu_bench PRIVATE
+        source/plugin/PluginProcessor.cpp
+        source/plugin/PluginEditor.cpp
+        tools/cpu_bench.cpp
+    )
+    target_compile_definitions(nordvst_cpu_bench PUBLIC
+        JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1 JUCE_MODAL_LOOPS_PERMITTED=1
+        JucePlugin_Name="Nord VST")
+    target_link_libraries(nordvst_cpu_bench
+        PRIVATE nordvst_nsmp juce::juce_audio_utils dbghelp winmm
+        PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)   # as the plugin is
+    target_compile_options(nordvst_cpu_bench PRIVATE /Zi)
+    target_link_options(nordvst_cpu_bench PRIVATE /DEBUG /OPT:REF /OPT:ICF)
+
     # Every factory program, piano and sample played key by key (v1's criterion 4): a tool, not a test.
     juce_add_console_app(nordvst_program_sweep PRODUCT_NAME "program-sweep")
     target_sources(nordvst_program_sweep PRIVATE
@@ -899,6 +920,15 @@ if(NORDVST_BUILD_PLUGIN)
         PRIVATE nordvst_nsmp juce::juce_audio_utils
         PUBLIC juce::juce_recommended_config_flags)
     add_test(NAME browser COMMAND browser_test)
+
+    # The browser's favourites (post-v1 ticket 09): their file, shared by every instance.
+    juce_add_console_app(favourites_test PRODUCT_NAME "favourites-test")
+    target_sources(favourites_test PRIVATE tests/favourites_test.cpp)
+    target_compile_definitions(favourites_test PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(favourites_test
+        PRIVATE juce::juce_core
+        PUBLIC juce::juce_recommended_config_flags)
+    add_test(NAME favourites COMMAND favourites_test)
 
     # The programs' heads, read once a process and off the message thread: a file added, changed or
     # deleted seen, the display and BROWSE right before the read ends, a window closed in mid-read.

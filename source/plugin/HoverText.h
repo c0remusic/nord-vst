@@ -3,8 +3,10 @@
 // French, the panel's words as printed (asked for by the user on 2026-12-16: "on a toujours pleins de leds
 // qui ne s'allument pas, on ne sait pas ce qu'elles font"). It says what the plugin does, not what the Stage
 // 4's manual says where they differ; a function that is not built says "pas encore disponible".
+// A control a Morph moves says its values instead (morphText).
 // Framework-free: tests/hover_text_test.cpp fails on a part without a text and on a text without a part.
 
+#include "PanelBridge.h"
 #include "RackGesture.h"
 
 #include <algorithm>
@@ -29,14 +31,14 @@ enum class Display {
     exit, row, rowArrows, sortNum, sortAbc, sortCat, listLayer,
     splitPoint, splitNote, splitFade, splitArrows, tempo, tempoArrows, tap, sync, transpose, transposeArrows,
     letter, letterCase, category, erase, insert, categoryRow, categoryArrows, store, bankArrows, slotArrows,
-    bendRow, bendArrows, menu, settingsPages, settingsRow, settingsFolder, settingsArrows, reset, yes, count
+    bendRow, bendArrows, menu, settingsPages, settingsRow, settingsFolder, settingsArrows, reset, yes, no, count
 };
 inline constexpr std::array<std::string_view, std::size_t(Display::count)> kDisplayNames{
     "", "program", "program arrows", "layer", "layer square", "layer arrows", "LIST", "BROWSE", "NOTE",
     "EXIT", "row", "row arrows", "Num", "Abc", "Cat", "list layer",
     "split point", "split note", "split xfade", "split arrows", "tempo", "tempo arrows", "TAP", "KBS", "transpose", "transpose arrows",
     "letter", "letter case", "store category", "Del", "Ins", "category row", "category arrows", "STORE", "bank arrows", "slot arrows",
-    "bend row", "bend arrows", "MENU", "settings pages", "settings row", "settings folder", "settings arrows", "RESET", "YES"};
+    "bend row", "bend arrows", "SETUP", "settings pages", "settings row", "settings folder", "settings arrows", "RESET", "YES", "NO"};
 
 inline constexpr Text kTexts[] = {
     // --- PIANO ---------------------------------------------------------------------------------------
@@ -144,13 +146,13 @@ inline constexpr Text kTexts[] = {
     {"lamp synth/RATE/TIME;lamp synth/RANGE;lamp synth/OSC PITCH;lamp synth/RATE/TIME 2;lamp synth/OSC CTRL;lamp synth/ENV AMT;"
      "lamp synth/ENV AMT 2;lamp synth/FREQ;lamp synth/RES/FREQ HP;lamp layer/RATE;lamp layer/AMOUNT;lamp layer/RATE 2;"
      "lamp layer/AMOUNT 2;lamp layer/DRIVE;lamp layer/FREQ;lamp layer/FEEDBACK;lamp layer/TEMPO;lamp layer/DRY;lamp layer/DRY 2",
-     "Ne montre pas la position du potard : s'allume quand un Morph du son chargé le fait bouger, avec la molette, l'aftertouch ou la pédale. Régler un Morph soi-même : pas encore disponible."},
+     "S'allume quand un Morph du son chargé fait bouger ce potard, avec la molette, l'aftertouch ou la pédale : plus il l'éloigne de son réglage, plus il brille. Pour en régler un : WHEEL, A.T. ou CTRLPED."},
 
     // --- MORPH ASSIGN, SPLIT, MST CLK, TRANSP -----------------------------------------------------------------------
-    {"key menu/WHEEL;lamp menu/WHEEL", "WHEEL : allumé, CLEAR MORPH effacera les Morphs de la molette. Maj + clic sur le bouton les efface tout de suite. Régler un Morph soi-même : pas encore disponible."},
-    {"key menu/A.T.;lamp menu/A.T.", "A.T. : allumé, CLEAR MORPH effacera les Morphs de l'aftertouch. Maj + clic sur le bouton les efface tout de suite. Régler un Morph soi-même : pas encore disponible."},
-    {"key menu/CTRLPED;lamp menu/CTRLPED", "CTRLPED : allumé, CLEAR MORPH effacera les Morphs de la pédale. Maj + clic sur le bouton les efface tout de suite. Régler un Morph soi-même : pas encore disponible."},
-    {"lamp menu/CLEAR MORPH", "CLEAR MORPH : cliquez pour effacer les Morphs de WHEEL, A.T. ou CTRLPED, selon ceux qui sont allumés. Ce voyant ne s'allume jamais."},
+    {"key menu/WHEEL;lamp menu/WHEEL", "WHEEL : règle les Morphs de la molette. Cliquez, tournez un potard jusqu'à la valeur d'arrivée, puis recliquez, ou Échap. Double-clic sur le potard : plus de Morph. Maj + clic ici les efface tous."},
+    {"key menu/A.T.;lamp menu/A.T.", "A.T. : règle les Morphs de l'aftertouch. Cliquez, tournez un potard jusqu'à la valeur d'arrivée, puis recliquez, ou Échap. Double-clic sur le potard : plus de Morph. Maj + clic ici les efface tous."},
+    {"key menu/CTRLPED;lamp menu/CTRLPED", "CTRLPED : règle les Morphs de la pédale. Cliquez, tournez un potard jusqu'à la valeur d'arrivée, puis recliquez, ou Échap. Double-clic sur le potard : plus de Morph. Maj + clic ici les efface tous."},
+    {"lamp menu/CLEAR MORPH", "CLEAR MORPH : cliquez pour effacer les Morphs de WHEEL, A.T. ou CTRLPED, selon celui qui est allumé. Ce voyant ne s'allume jamais."},
     {"key menu/ON/SET▼", "SPLIT : partage le clavier en zones, chaque couche jouant dans les siennes. Cliquez pour l'allumer ou l'éteindre, maintenez pour régler les points."},
     {"lamp menu/ON/SET▼ 2", "Allumé quand SPLIT est en marche et que son point du bas (Low) sert."},
     {"lamp menu/ON/SET▼", "Allumé quand SPLIT est en marche et que son point du milieu (Mid) sert."},
@@ -308,13 +310,14 @@ inline constexpr Text kTexts[] = {
     {"display STORE", "STORE : enregistre le programme à cette place."},
     {"display bank arrows", "Banque précédente ou suivante."},
     {"display slot arrows", "Place précédente ou suivante."},
-    {"display MENU", "MENU : les réglages du plugin. Canaux MIDI, pédales, sorties, taille de la fenêtre, dossier des sons, version."},
+    {"display SETUP", "SETUP : les réglages du plugin. Canaux MIDI, pédales, sorties, taille de la fenêtre, dossier des sons, version."},
     {"display settings pages", "Page de réglages précédente ou suivante. Les boutons PAGE et BANK aussi."},
     {"display settings row", "Choisit ce réglage. Changez-le avec ses flèches ou le potard PROGRAM."},
     {"display settings folder", "Le dossier des sons et des programmes. Cliquez pour en choisir un autre."},
     {"display settings arrows", "Valeur précédente ou suivante."},
     {"display RESET", "RESET : remet tous les réglages à leur valeur d'origine, après confirmation. Les programmes ne bougent pas."},
     {"display YES", "YES : remet les réglages à leur valeur d'origine."},
+    {"display NO", "NO : garde les réglages comme ils sont."},
 };
 
 /** Calls `f` with each part of `t`. */
@@ -360,7 +363,25 @@ struct Part {
     std::string name;
     float x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f;
     bool above = false;   // the side its text goes to: off the key under a lamp or an arrow, off the knob over a Morph lamp
+    std::string control{}, param{};   // the knob or the fader it is, or whose Morph lamp it is, and its parameter
 };
+
+/** What a control says while a Morph moves it, in place of its text `text`, which names it: its value, where each
+    source takes it, and its value now. */
+[[nodiscard]] inline std::string morphText(std::string_view text, const std::string& param, const rack::Values& value, const panel::Morph& m) {
+    constexpr const char *kThe[] = {"la molette", "l'aftertouch", "la pédale"}, *kBare[] = {"molette", "aftertouch", "pédale"};
+    const auto opening = [](std::string word) { return word[0] = char(word[0] - 'a' + 'A'), " " + word; };
+    const auto at = [&](float place) { return rack::textAt(param, value, place); };
+    std::string ends, without;
+    for (int s = 0; s < panel::kMorphSourceCount; ++s) {
+        if (m.depths[std::size_t(s)] == 0.0f)
+            without += without.empty() ? opening(kBare[s]) : std::string(" et ") + kBare[s];
+        else
+            ends += (ends.empty() ? opening(kThe[s]) + " le mène à " : std::string(", ") + kThe[s] + " à ") + at(m.end(s));
+    }
+    return std::string(text.substr(0, std::min(text.find(" : "), text.find(". ")))) + " : réglé à " + at(m.set) + "." + ends + " ; en ce moment, "
+           + at(m.now()) + "." + (without.empty() ? "" : without + " : pas de Morph.");
+}
 
 /** The part at rack pixel (x, y): what a press would hit (RackGesture.h hit), else a fader's slot or a ladder;
     an empty name for none. */
@@ -370,6 +391,10 @@ struct Part {
         return Part{std::move(name), p.x - halfWidth, p.y - halfHeight, p.x + halfWidth, p.y + halfHeight, above};
     };
     const auto round = [&](const char* kind, const auto& p) { return around(std::string(kind) + p.id, p, p.radius, p.radius, false); };
+    const auto controls = [&](Part p, const auto& control) {
+        p.control = p.name, p.param = rack::resolved(control.param, focus);
+        return p;
+    };
     const auto slot = [](const rack::Fader& f) {
         return Part{std::string("fader ") + f.id, f.x - rack::kFaderHalfWidth, f.top - rack::kFaderHalfHeight, f.x + rack::kFaderHalfWidth,
                     f.bottom + rack::kFaderHalfHeight};
@@ -380,9 +405,9 @@ struct Part {
     const auto at = rack::hit(x, y, value, focus).part;
     const auto i = std::size_t(at.index);
     switch (at.kind) {
-    case PartKind::knob: return round("knob ", rack::kKnobs[i]);
+    case PartKind::knob: return controls(round("knob ", rack::kKnobs[i]), rack::kKnobs[i]);
     case PartKind::encoder: return round("dial ", rack::kEncoders[i]);
-    case PartKind::fader: return slot(rack::kFaders[i]);
+    case PartKind::fader: return controls(slot(rack::kFaders[i]), rack::kFaders[i]);
     case PartKind::button: {
         const auto& b = rack::kButtons[i];
         return {std::string("key ") + b.id, b.x0, b.y0, b.x1, b.y1};
@@ -393,6 +418,9 @@ struct Part {
         auto p = around(std::string("lamp ") + l.id, l, rack::kLampHalf, rack::kLampHalf, l.kind != rack::Lamp::morph);
         if (l.label[2] > 0.0f)   // and its words
             p.x0 = std::min(p.x0, l.label[0]), p.y0 = std::min(p.y0, l.label[1]), p.x1 = std::max(p.x1, l.label[2]), p.y1 = std::max(p.y1, l.label[3]);
+        if (l.kind == rack::Lamp::morph)
+            for (const auto& k : rack::kKnobs)
+                if (k.param != nullptr && k.param == std::string_view(l.param)) p.control = std::string("knob ") + k.id, p.param = rack::resolved(k.param, focus);
         return p;
     }
     case PartKind::none: break;

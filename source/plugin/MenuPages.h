@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -162,6 +163,17 @@ struct ClockBoxes {
     o.name(2, 26, semitones == 0 ? "None" : (semitones > 0 ? "+" : "") + std::to_string(semitones) + " semi", 98);
     o.arrow(b.back, -1, 0);
     o.arrow(b.on, 1, 0);
+    menu_screen::key(o, kListKey, "EXIT");
+    return o;
+}
+
+/** MORPH ASSIGN, a key lit: the source `name` (RackGesture.h kMorphKeys), with the firmware's two texts at their
+    rows (OS v1.66, run 2026-12-22). */
+[[nodiscard]] inline Oled morphScreen(std::string name) {
+    Oled o;
+    for (auto& c : name) c = char(std::toupper(static_cast<unsigned char>(c)));
+    o.title(0, "MORPH " + name + " ASSIGN");
+    o.text(2, 17, "Change param to morph");
     menu_screen::key(o, kListKey, "EXIT");
     return o;
 }

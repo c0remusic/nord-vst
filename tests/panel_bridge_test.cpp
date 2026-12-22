@@ -82,6 +82,16 @@ int main() {
              "two sources add — and the sum stops at the top of the control");
         near(morphed(0.4f, wheelDown, wheelFull), 0.0f,
              "and at the bottom: 0.4 less 0.5 is a clamp, not a wrap");
+
+        // its lamp: none without a Morph, the floor on the set place, full where the sources together can take it
+        near(Morph{0.4f}.glow(), 0.0f, "no Morph, no light");
+        near(Morph{0.4f, {0.5f}, {0.0f}}.glow(), 0.15f, "at rest: the floor");
+        near(Morph{0.4f, {0.5f}, {0.5f}}.glow(), 0.575f, "the wheel half way: half way from the floor");
+        near(Morph{0.4f, {-0.2f}, {1.0f}}.glow(), 1.0f, "all the way down: full");
+        near(Morph{0.9f, {0.5f}, {0.1f}}.glow(), 0.575f, "of the way there is: 0.9 has 0.1 to go");
+        near(Morph{1.0f, {0.5f}, {1.0f}}.glow(), 0.15f, "none to go: the floor");
+        near(Morph{0.4f, {0.2f, 0.2f}, {1.0f, 0.0f}}.glow(), 0.575f, "two sources, one of them there: half");
+        near(Morph{0.4f, {0.4f, -0.4f}, {1.0f, 1.0f}}.glow(), 0.15f, "two that cancel: the control is where it was set");
     }
 
     if (failures == 0) std::cout << "  PASS\n";

@@ -27,24 +27,18 @@ inline __m256d flushTiny(__m256d x) {
     return _mm256_andnot_pd(_mm256_cmp_pd(mag, _mm256_set1_pd(adr_detail::kFloatMin), _CMP_LT_OQ), x);
 }
 
+// The rounding of adr_detail::round32 on four doubles, without its cases: x 0, an infinity, or of a
+// magnitude that rounds to kFloatMin or more.
+inline __m256d roundKept(__m256d x) {
+    constexpr int drop = adr_detail::kDropTo32;
+    const __m256i bits = _mm256_castpd_si256(x);
+    const __m256i last = _mm256_and_si256(_mm256_srli_epi64(bits, drop), _mm256_set1_epi64x(1));
+    const __m256i sum = _mm256_add_epi64(_mm256_add_epi64(bits, _mm256_set1_epi64x((1LL << (drop - 1)) - 1)), last);
+    return _mm256_castsi256_pd(_mm256_andnot_si256(_mm256_set1_epi64x((1LL << drop) - 1), sum));
+}
 // adr_detail::round32 on four doubles.
 inline __m256d round32(__m256d x) {
-    const __m256i bits = _mm256_castpd_si256(x);
-    const __m256i expMask = _mm256_set1_epi64x(0x7FF0000000000000LL);
-    const __m256i nonFinite = _mm256_cmpeq_epi64(_mm256_and_si256(bits, expMask), expMask);
-    const __m256d zero = _mm256_cmp_pd(x, _mm256_setzero_pd(), _CMP_EQ_OQ);
-    const __m256d keep = _mm256_or_pd(zero, _mm256_castsi256_pd(nonFinite));  // returned as they are
-    constexpr int drop = adr_detail::kDropTo32;
-    const __m256i low = _mm256_set1_epi64x((1LL << drop) - 1);
-    const __m256i half = _mm256_set1_epi64x(1LL << (drop - 1));
-    const __m256i rem = _mm256_and_si256(bits, low);
-    __m256i kept = _mm256_andnot_si256(low, bits);
-    const __m256i one = _mm256_set1_epi64x(1LL << drop);  // the last kept bit
-    const __m256i odd = _mm256_cmpeq_epi64(_mm256_and_si256(kept, one), one);
-    const __m256i up = _mm256_or_si256(_mm256_cmpgt_epi64(rem, half),
-                                       _mm256_and_si256(_mm256_cmpeq_epi64(rem, half), odd));
-    kept = _mm256_add_epi64(kept, _mm256_and_si256(up, one));
-    return _mm256_blendv_pd(flushTiny(_mm256_castsi256_pd(kept)), x, keep);
+    return _mm256_blendv_pd(flushTiny(roundKept(x)), x, _mm256_cmp_pd(x, _mm256_setzero_pd(), _CMP_EQ_UQ));   // a 0 or a NaN as it is
 }
 
 // adr_detail::storeF32 on four doubles: truncated to a float's significand, below 2^-126 (and 0) +0.

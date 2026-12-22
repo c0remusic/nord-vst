@@ -121,6 +121,38 @@ int main() {
     check(off == 0, "the middle of each part names it");
     check(h::partAt(5.0f, 5.0f, zero, focus).name.empty() && h::textOf("").empty(), "the bare panel says nothing");
 
+    // a control a Morph moves: its name, cut from its text, its value, each source's end, its value now
+    {
+        namespace p = nordvst::panel;
+        const auto said = [](const char* control, const std::string& param, const p::Morph& m) {
+            return h::morphText(h::textOf(control), param, [](std::string_view) { return 0.0f; }, m);
+        };
+        const auto text = [&](float place) { return r::textAt("synth.a.filter.freq", [](std::string_view) { return 0.0f; }, place); };
+        const p::Morph wheel{0.5f, {0.25f}, {0.5f}};
+        const auto one = said("knob synth/FREQ", "synth.a.filter.freq", wheel);
+        check(one == "FREQ : réglé à " + text(0.5f) + ". La molette le mène à " + text(0.75f) + " ; en ce moment, " + text(0.625f) + ". Aftertouch et pédale : pas de Morph.", one);
+        const auto two = said("knob synth/FREQ", "synth.a.filter.freq", {0.5f, {0.0f, 0.25f, -0.25f}, {1.0f, 0.0f, 1.0f}});
+        check(two == "FREQ : réglé à " + text(0.5f) + ". L'aftertouch le mène à " + text(0.75f) + ", la pédale à " + text(0.25f) + " ; en ce moment, " + text(0.25f) + ". Molette : pas de Morph.", two);
+        const auto level = said("fader piano/A", "piano.a.level", wheel);
+        check(level.starts_with("Volume de la couche A du piano : réglé à "), level);
+        std::size_t most = 0;
+        int parts = 0;
+        std::string odd;
+        const auto all = [&](float x, float y, const std::string& control) {
+            const auto part = h::partAt(x, y, zero, focus);
+            const auto words = said(part.control.c_str(), part.param, {0.5f, {0.3f, 0.4f, -0.4f}, {1.0f, 1.0f, 1.0f}});
+            ++parts, most = std::max(most, words.size());
+            if (part.control != control || words.find("à .") != std::string::npos || words.find("à ,") != std::string::npos || words.find(" : réglé à ") > 32) odd += words + "; ";
+        };
+        for (const auto& l : r::kLamps)
+            if (l.kind == r::Lamp::morph)
+                for (const auto& k : r::kKnobs)
+                    if (k.param != nullptr && k.param == std::string_view(l.param)) all(l.x, l.y, std::string("knob ") + k.id), all(k.x, k.y, std::string("knob ") + k.id);
+        for (const auto& f : r::kFaders) all(f.x, f.bottom, std::string("fader ") + f.id);
+        check(parts == 43 && odd.empty(), std::to_string(parts) + " knobs, lamps and faders say their Morph's: " + odd);
+        check(most <= 230, "and as short as a text: " + std::to_string(most) + " bytes");
+    }
+
     std::size_t longest = 0;
     for (const auto& t : h::kTexts) longest = std::max(longest, t.text.size());
     check(longest <= 230, "a text is short: the longest is " + std::to_string(longest) + " bytes");

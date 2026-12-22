@@ -26,6 +26,9 @@
 
 #include "fx/sharc.h"
 #include "synth/adr.h"
+#include "synth/w2_lanes.h"
+
+#include "simd.h"
 
 #include <algorithm>
 #include <bit>
@@ -37,10 +40,10 @@ namespace nordvst::synth::w2 {
 class Control {
 public:
     // CC 60's word DM(0xC1CF1); the boot leaves 0xBF000000 (-0.5).
-    void set(std::uint32_t resonanceWord) { target_ = fx::sharc::f(resonanceWord); }
+    void set(std::uint32_t resonanceWord) { target_[kResonance] = fx::sharc::f(resonanceWord); }
     // The shape base DM(0xC1CF0), CC 38's word (v / 127 - 0.5; ticket 39); the boot leaves
     // 0xBF000000 (-0.5).
-    void setBase(std::uint32_t word) { base_ = fx::sharc::f(word); }
+    void setBase(std::uint32_t word) { target_[kShape] = fx::sharc::f(word); }
     // CC 38's word for the value `v` (0..127; ticket 85, VERIFIED on five run words): the ARM's
     // f32(f32(v << 16) * 0x34010204) - 0.5, v / 127 - 0.5. A fractional v, the plugin's OSC CTRL between
     // two steps, goes through the same operations.
@@ -53,7 +56,7 @@ public:
     // (x / 127 * 0.5, 2.2.63), and the third envelope's DM(0xC1CF4), 1 with CC 44 = 64 (2.2.12);
     // both 0 at boot.
     void setDepths(std::uint32_t lfoWord, std::uint32_t envWord) {
-        lfoTarget_ = fx::sharc::f(lfoWord), envTarget_ = fx::sharc::f(envWord);
+        target_[kLfo] = fx::sharc::f(lfoWord), target_[kEnv] = fx::sharc::f(envWord);
     }
 
     // One pass, before the oscillator's: `lfo` the LFO's value DM(0xC2282) and `env` the third
@@ -61,22 +64,19 @@ public:
     std::uint32_t step(float lfo = 0.0f, float env = 0.0f) {
         using adr_detail::round32;
         using adr_detail::storeF32;
-        const auto smooth = [](float& y, float x) {
-            constexpr double kKeep = double(std::bit_cast<float>(0x3F7EB852u)), kTake = double(std::bit_cast<float>(0x3BA3D70Au));
-            y = storeF32(round32(round32(double(y) * kKeep) + round32(double(x) * kTake)));
-        };
-        smooth(y0_, base_);
-        smooth(y_, target_);
-        smooth(lfoDepth_, lfoTarget_);
-        smooth(envDepth_, envTarget_);
+        // the four smoothed words at once: y kKeep + x kTake, stored
+        constexpr double kKeep = double(std::bit_cast<float>(0x3F7EB852u)), kTake = double(std::bit_cast<float>(0x3BA3D70Au));
+        const auto load = [](const float* x) { return _mm256_cvtps_pd(_mm_loadu_ps(x)); };
+        const __m256d next = lanes::add(lanes::mul(load(y_), kKeep), lanes::mul(load(target_), kTake));
+        _mm_storeu_ps(y_, adr_lanes_detail::storeF32(next));
         // F0 = DM(0xC1B12) + DM(0xC2A26), F8 = (DM(0xC1B14) + DM(0xC2A28)) * DM(0xC2282) +
         // DM(0xC1B16) * DM(0xC17B2), DM(0xC2A26) and DM(0xC2A28) 0 (not read: no capture writes them)
-        const double f0 = double(y0_);
-        const double f8 = round32(round32(double(lfoDepth_) * double(lfo)) + round32(double(envDepth_) * double(env)));
+        const double f0 = double(y_[kShape]);
+        const double f8 = round32(round32(double(y_[kLfo]) * double(lfo)) + round32(double(y_[kEnv]) * double(env)));
         control_ = storeF32(round32(std::clamp(round32(f0 + f8), -0.5, 0.5) + 0.5));
         shape_ = storeF32(round32(std::clamp(f0, -0.5, 0.5) + 0.5));
         second_ = storeF32(std::clamp(f8, -1.0, 1.0));
-        position_ = fix31(round32(std::clamp(double(y_), -0.5, 0.5) + 0.5));
+        position_ = fix31(round32(std::clamp(double(y_[kResonance]), -0.5, 0.5) + 0.5));
         return position_;
     }
 
@@ -88,13 +88,15 @@ public:
 private:
     // FIX F BY 31: round to nearest even, all ones out of range (as w2::Oscillator's).
     static std::uint32_t fix31(double x) {
-        const double r = std::nearbyint(std::ldexp(x, 31));
+        const double r = std::nearbyint(x * 0x1p31);
         if (!(r >= -2147483648.0 && r < 2147483648.0)) return 0xFFFFFFFFu;
         return std::uint32_t(std::int64_t(r));
     }
 
-    float target_ = -0.5f, y_ = 0, base_ = -0.5f, y0_ = 0, shape_ = 0, control_ = 0, second_ = 0;
-    float lfoTarget_ = 0, lfoDepth_ = 0, envTarget_ = 0, envDepth_ = 0;  // DM(0xC1CF2 / 4), DM(0xC1B14 / 6)
+    // The smoothed words and what they go to: DM(0xC1B12..), DM(0xC1CF0..).
+    enum { kShape, kResonance, kLfo, kEnv };
+    float target_[4] = {-0.5f, -0.5f, 0, 0}, y_[4] = {};
+    float shape_ = 0, control_ = 0, second_ = 0;
     std::uint32_t position_ = 0;
 };
 

@@ -214,13 +214,16 @@
 // interpolated by its low bits; c the control word DM(0xC23BB + l). The words, rows, key-on flags
 // and offsets are the ARM's per wave (w2_fm_words.py). VERIFIED (run, 34 cases of w2_osc.py: waves
 // 0, 63, 300 on 0x123B22, 70 on 0x123DF8; samples and the 16 FM phases every pass). Not checked:
-// whether a golden drives a modulation past FIX BY 26's range (fx::sharc::fixBy: all ones, the
+// whether a golden drives a modulation past FIX BY 26's range (w2::lanes::fix: all ones, the
 // oracle's; the hardware may saturate instead).
 #pragma once
 
 #include "fx/sharc.h"
 #include "synth/adr.h"
+#include "synth/w2_lanes.h"
 #include "synth/w2_wavetable.h"
+
+#include "simd.h"
 
 #include <algorithm>
 #include <array>
@@ -301,23 +304,27 @@ public:
         static constexpr std::uint32_t kBiquad[5] = {0x3E95F619u, 0x3F15F619u, 0x3E95F612u, 0u, 0x3E2FB0D5u};
         float state[3][2][2] = {};  // [section][s1, s2][lane]
         void run(Samples& x) {
-            using adr_detail::round32;
-            const double b0 = std::bit_cast<float>(kBiquad[0]), b1 = std::bit_cast<float>(kBiquad[1]),
-                         b2 = std::bit_cast<float>(kBiquad[2]), a1 = std::bit_cast<float>(kBiquad[3]),
-                         a2 = std::bit_cast<float>(kBiquad[4]);
-            for (auto& sec : state)
-                for (int l = 0; l < 2; ++l) {
-                    double s1 = sec[0][l], s2 = sec[1][l];
-                    for (int k = 0; k < 4; ++k) {
-                        const double in = x[l][k];
-                        const double y = round32(round32(b0 * in) + s1);
-                        x[l][k] = store(y);
-                        const double t = round32(round32(b1 * in) + s2);
-                        s1 = round32(t - round32(a1 * y));
-                        s2 = round32(round32(b2 * in) - round32(a2 * y));
-                    }
-                    sec[0][l] = store(s1), sec[1][l] = store(s2);
+            using namespace lanes;
+            const __m256d b0 = word(kBiquad[0]), b1 = word(kBiquad[1]), b2 = word(kBiquad[2]),
+                          a1 = word(kBiquad[3]), a2 = word(kBiquad[4]);
+            __m256d in[4];   // both lanes' sample k in the low half
+            for (int k = 0; k < 4; ++k) in[k] = _mm256_setr_pd(x[0][k], x[1][k], 0, 0);
+            const auto two = [](float* out, __m256d v) { _mm_storel_epi64(reinterpret_cast<__m128i*>(out), _mm_castps_si128(_mm256_cvtpd_ps(stored(v)))); };
+            for (auto& sec : state) {
+                __m256d s1 = _mm256_setr_pd(sec[0][0], sec[0][1], 0, 0), s2 = _mm256_setr_pd(sec[1][0], sec[1][1], 0, 0);
+                for (__m256d& v : in) {
+                    const __m256d y = add(mul(b0, v), s1);
+                    s1 = sub(add(mul(b1, v), s2), mul(a1, y));
+                    s2 = sub(mul(b2, v), mul(a2, y));
+                    v = stored(y);
                 }
+                two(sec[0], s1), two(sec[1], s2);
+            }
+            for (int k = 0; k < 4; ++k) {
+                float y[2];
+                two(y, in[k]);
+                x[0][k] = y[0], x[1][k] = y[1];
+            }
         }
     };
     // The channel routine: 0x12142D (the boot's type 2), 0x120B1D (bank 0 wave 0), 0x120FB5
@@ -418,32 +425,34 @@ public:
         if (routine_ == Routine::WaveTable) return stepWaveTable(pitchIncrement);
         if (routine_ == Routine::TableEnsemble) return stepTableEnsemble(pitchIncrement);
         if (routine_ == Routine::Fm || routine_ == Routine::FmChain) return stepFm(pitchIncrement);
-        double s[2][2][4];  // [lane][oscillator][k], in the register
         if (routine_ == Routine::SawEnsemble || routine_ == Routine::SquareEnsemble) {
             const double f4 = double(pitchIncrement);                                // DM(-29, I2)
             const double g = sawGain(pitchIncrement);                                // DM(-30, I4)
             const double half = adr_detail::storeF32(newton(f4, 0.5));               // DM(-32, I4)
-            double incF[8][2];                                                       // DM(-28 + 2i, I4)
-            for (int l = 0; l < 2; ++l) {
-                const double sp = ensembleSpread(mod_[l][0], 0x3EB33333u);  // 0.35
-                const double base = round32(1.0 - sp);
-                for (int i = 0; i < 8; ++i)
-                    incF[i][l] = store(round32(round32(round32(double(rec_.ratio[i][l]) * sp) + base) * f4));
+            const double sp0 = ensembleSpread(mod_[0][0], 0x3EB33333u);              // 0.35
+            const double sp1 = mod_[1][0] == mod_[0][0] ? sp0 : ensembleSpread(mod_[1][0], 0x3EB33333u);
+            const __m256d spread = _mm256_setr_pd(sp0, sp1, sp0, sp1), base = lanes::sub(lanes::set1(1.0), spread);
+            alignas(16) std::uint32_t inc[8][2];  // from the stored floats, DM(-28 + 2i, I4)
+            for (int i = 0; i < 8; i += 2) {
+                const __m256d ratio = _mm256_cvtps_pd(_mm_loadu_ps(rec_.ratio[i]));
+                const __m256d incF = lanes::stored(lanes::mul(lanes::add(lanes::mul(ratio, spread), base), f4));
+                _mm_store_si128(reinterpret_cast<__m128i*>(inc[i]), lanes::fix31(incF));
             }
-            double acc[2][4] = {}, sum[2][4];  // DM(-15..-9, I2), cleared; the register
+            __m256d sum[2] = {_mm256_setzero_pd(), _mm256_setzero_pd()};  // DM(-15..-9, I2), cleared; the register
             const double one[2] = {1.0, 1.0};
             const bool saws = routine_ == Routine::SawEnsemble;
-            const auto core = saws ? risingSaw : softSquare;
             const int n = saws ? 8 : 7;  // LCNTR
             for (int i = 0; i < n; ++i) {
-                double smp[2][4];
-                for (int l = 0; l < 2; ++l) stack_[i][l] = core(fix31(incF[i][l]), stack_[i][l], half, smp[l]);
-                accumulate(acc, sum, smp, i, one);
+                __m256d smp[2];
+                for (int l = 0; l < 2; ++l) {
+                    const __m128i p = lanes::phases(stack_[i][l], inc[i][l]);
+                    smp[l] = saws ? lanes::risingSaw(p, half) : lanes::softPulse(p, 0.5, half);
+                    stack_[i][l] += 4 * inc[i][l];
+                }
+                accumulate(sum, smp, i, one);
             }
-            for (int l = 0; l < 2; ++l) {
-                const double og = round32(double(rec_.out[l]) * g);
-                for (int k = 0; k < 4; ++k) out_[l][k] = store(round32(sum[l][k] * og));  // the register, not reloaded
-            }
+            for (int l = 0; l < 2; ++l)  // the register, not reloaded
+                lanes::store(out_[l].data(), lanes::mul(sum[l], round32(double(rec_.out[l]) * g)));
             return out_;
         }
         if (routine_ == Routine::SawTrio) {
@@ -458,61 +467,40 @@ public:
                 for (int o = 1; o < 3; ++o)
                     incF[o][l] = store(round32(round32(round32(round32(double(rec_.ratio[o][l]) * c) + base) * m[o]) * f7));
             }
-            double acc[2][4] = {};  // DM(-15..-9, I2), cleared
+            __m256d sum[2] = {_mm256_setzero_pd(), _mm256_setzero_pd()};  // DM(-15..-9, I2), cleared
             for (int o = 0; o < 3; ++o) {
-                double smp[2][4], g[2];
+                __m256d smp[2];
+                double g[2];
                 for (int l = 0; l < 2; ++l) {
+                    const std::uint32_t inc = fix31(incF[o][l]);
                     g[l] = sawGain(float(incF[o][l]));  // DM(2, I6)
-                    stack_[o][l] = risingSaw(fix31(incF[o][l]), stack_[o][l], newton(incF[o][l], 0.5), smp[l]);
+                    // not heard: +-0 into a cleared word, as stepFm's (at an increment above 0 a sample is finite)
+                    smp[l] = heard(o, l) || std::int32_t(inc) <= 0
+                                 ? lanes::risingSaw(lanes::phases(stack_[o][l], inc), newton(incF[o][l], 0.5))
+                                 : _mm256_setzero_pd();
+                    stack_[o][l] += 4 * inc;
                 }
-                double sum[2][4];
-                accumulate(acc, sum, smp, o, g);
+                accumulate(sum, smp, o, g);
             }
-            for (int l = 0; l < 2; ++l)
-                for (int k = 0; k < 4; ++k) out_[l][k] = store(round32(acc[l][k] * double(rec_.out[l])));
-            return out_;
-        }
-        if (routine_ == Routine::Parabolic) {
-            Shape lane[2];
-            for (int l = 0; l < 2; ++l) {
-                for (int o = 0; o < 2; ++o)
-                    inc_[o][l] = fix31(round32(double(pitchIncrement) * double(rec_.ratio[o][l])));
-                const Shape& sh = lane[l] = shape(inc_[0][l], mod_[l][0], mod_[l][1]);
-                for (int o = 0; o < 2; ++o)
-                    phase_[o][l] = parabolaPair(inc_[o][l], phase_[o][l], sh.c, sh.half, sh.offset, s[l][o]);
-            }
-            mix(s, [&](int l, float b) {
-                return round32(double(b) * round32(round32(rec_.out[l] * lane[l].gain) * lane[l].inv));
-            });
+            for (int l = 0; l < 2; ++l) lanes::store(out_[l].data(), lanes::mul(lanes::stored(sum[l]), double(rec_.out[l])));
             return out_;
         }
         if (routine_ == Routine::GatedSine) {
             for (int l = 0; l < 2; ++l) {
-                inc_[0][l] = fix31(round32(double(pitchIncrement) * double(rec_.ratio[0][l])));  // DM(-27, I2) only
-                const double f4 = toFloat31(inc_[0][l]);
-                const double gs = adr_detail::storeF32(gain(f4, 0x3EB0F34Du, 0x3DEBEF11u, 0x408AE2EAu));  // DM(-22, I4)
+                const std::uint32_t inc = inc_[0][l] = fix31(round32(double(pitchIncrement) * double(rec_.ratio[0][l])));  // DM(-27, I2) only
+                const double f4 = toFloat31(inc);
+                const double gs = sawGain(f4);                                       // DM(-22, I4)
                 const double r = round32(squeezeFactor(mod_[l][0]) * 0.5);
                 const double y1 = round32(f4 * r);
-                const double g2 = adr_detail::storeF32(gain(y1, 0x3EB0F34Du, 0x3DEBEF11u, 0x408AE2EAu));  // DM(-20, I4)
+                const double g2 = sawGain(y1);                                       // DM(-20, I4)
                 const std::uint32_t inc1 = fix31(std::clamp(y1, -0.5, 0.5));       // CLIP BY 0.5, FIX BY 31
                 const double k5 = round32(0.25 - round32(g2 * 0.25));
-                double w[4], sn[4];
-                std::uint32_t ph = phase_[1][l];
-                const std::uint32_t q[4] = {ph + inc1, ph + 2 * inc1, ph + 3 * inc1, ph + 4 * inc1};
-                phase_[1][l] = q[3];
-                sineCore(q, sn);
-                for (int j = 0; j < 4; ++j) {
-                    const double y = round32(round32(sn[j] * 0.5) + 0.5);
-                    const double y3 = round32(y * round32(y * y));
-                    w[j] = store(round32(round32(y3 * g2) + k5));                    // DM(-15..-9, I2)
-                }
-                const double gk = round32(1.5 * gs);
-                ph = phase_[0][l];
-                const std::uint32_t inc = inc_[0][l];
-                const std::uint32_t p[4] = {ph + inc, ph + 2 * inc, ph + 3 * inc, ph + 4 * inc};
-                phase_[0][l] = p[3];
-                sineCore(p, sn);
-                for (int j = 0; j < 4; ++j) out_[l][j] = store(round32(round32(sn[j] * w[j]) * gk));
+                const __m256d y = lanes::add(lanes::mul(lanes::sineCore(lanes::phases(phase_[1][l], inc1)), 0.5), 0.5);
+                const __m256d y3 = lanes::mul(y, lanes::mul(y, y));
+                const __m256d w = lanes::stored(lanes::add(lanes::mul(y3, g2), k5));  // DM(-15..-9, I2)
+                const __m256d sn = lanes::sineCore(lanes::phases(phase_[0][l], inc));
+                lanes::store(out_[l].data(), lanes::mul(lanes::mul(sn, w), round32(1.5 * gs)));
+                phase_[1][l] += 4 * inc1, phase_[0][l] += 4 * inc;
             }
             dcBlock();
             sourceMix();
@@ -561,583 +549,326 @@ public:
             sourceMix();
             return out_;
         }
-        if (routine_ == Routine::ParabolaSum) {
-            double gk[2];
-            for (int l = 0; l < 2; ++l) {
-                for (int o = 0; o < 2; ++o)
-                    inc_[o][l] = fix31(round32(double(pitchIncrement) * double(rec_.ratio[o][l])));
-                const double f4 = toFloat31(inc_[0][l]);
-                const double f4s = adr_detail::storeF32(f4);                         // DM(-6, I4)
-                const double g = gain(f4, 0x3EB0F34Du, 0x3DEBEF11u, 0x408AE2EAu);   // DM(-22, I4)
-                const double c = double(mod_[l][0]);                                 // DM(-7, I2), DM(-4, I4)
-                const double cm = round32(1.0 - c), ch = round32(c * 0.5);
-                const double hh = round32(ch * ch);
-                const double d = round32(round32(1.0 + round32(cm * cm)) - round32(hh + hh));
-                const double half = adr_detail::storeF32(newton(f4, 0.5));           // DM(-10, I4)
-                const double inv = adr_detail::storeF32(newton(d, 2.0));             // DM(0, I4)
-                const std::uint32_t off =
-                    std::uint32_t(std::int64_t(std::nearbyint(std::ldexp(c, 30)))) << 1;  // FIX BY 30, ASHIFT 1
-                constexpr double k = double(std::bit_cast<float>(0x3F2AAAAAu));       // 2 / 3
-                const double dc = adr_detail::storeF32(round32(round32(k * round32(f4s * f4s)) - k));  // DM(-12, I4)
-                gk[l] = round32(round32(double(rec_.out[l]) * g) * inv);
-                for (int o = 0; o < 2; ++o) {
-                    const std::uint32_t ph = phase_[o][l], inc = inc_[o][l];
-                    const std::uint32_t p0 = ph + inc, p1 = ph + 2 * inc, p2 = p0 + 2 * inc, p3 = p1 + 2 * inc;
-                    const std::uint32_t p[4] = {p0, p1, p2, p3};
-                    const std::uint32_t h[4] = {p0 - off, p1 - off, p2 - off, p3 - off};
-                    phase_[o][l] = p3;
-                    double first[4], second[4], c1 = f4s, c2 = f4s;              // R6 reloaded before each call
-                    parabola(p, half, c1, first);
-                    parabola(h, half, c2, second);
-                    for (int j = 0; j < 4; ++j)
-                        s[l][o][j] = round32(round32(double(store(first[j])) + second[j]) + dc);
-                }
-            }
-            mix(s, [&](int l, float b) { return round32(double(b) * gk[l]); });
-            return out_;
-        }
-        if (routine_ == Routine::ClippedSine) {
-            double gk[2];
-            for (int l = 0; l < 2; ++l) {
-                for (int o = 0; o < 2; ++o)
-                    inc_[o][l] = fix31(round32(double(pitchIncrement) * double(rec_.ratio[o][l])));
-                const double pi = double(pitchIncrement);                            // DM(-29, I2)
-                const double g = gain(pi, 0x3EB0F34Du, 0x3DEBEF11u, 0x408AE2EAu);   // the saw's; DM(-22, I4)
-                const double c = double(mod_[l][0]);                                 // DM(-7, I2)
-                const double v = adr_detail::storeF32(round32(round32(round32(c * c) * 14.0) + 2.0));  // DM(-4, I4)
-                const double m = std::min(std::max(newton(toFloat31(inc_[0][l]), double(std::bit_cast<float>(0x3E3A2E7Fu))), 2.0), v);
-                const double ms = adr_detail::storeF32(m);                           // DM(20, I4)
-                const double r = newton(m, 1.0);
-                const double rs = adr_detail::storeF32(r);                           // DM(12, I4)
-                const double offs = adr_detail::storeF32(round32(r * double(std::bit_cast<float>(0x3F22F983u))));  // 2 / pi; DM(-12, I4)
-                const double d = adr_detail::storeF32(round32(ms * double(std::bit_cast<float>(0xBF490FDBu))));  // -pi / 4; DM(0, I4)
-                const double h = adr_detail::storeF32(newton(pi, 0.5));              // DM(-10, I4)
-                const double kk = round32(round32(d * double(std::bit_cast<float>(0x3F2AAA3Bu))) * pi);
-                const std::uint32_t rf = std::uint32_t(std::int32_t(std::nearbyint(std::ldexp(rs, 31))));  // FIX BY 31
-                const auto bump = [&](std::uint32_t q) {
-                    const double b = round32(1.0 - std::min(1.0, std::fabs(round32(toFloat31(q) * h))));  // CLIP 1 BY x h
-                    return round32(round32(round32(b * b) * b) * kk);
-                };
-                gk[l] = round32(round32(g * double(rec_.out[l])) * -2.0);
-                for (int o = 0; o < 2; ++o) {
-                    const std::uint32_t ph = phase_[o][l], inc = inc_[o][l];
-                    const std::uint32_t p[4] = {ph + inc, ph + 2 * inc, ph + 3 * inc, ph + 4 * inc};
-                    phase_[o][l] = p[3];
-                    std::uint32_t q[4];
-                    for (int j = 0; j < 4; ++j) {
-                        const double y = std::clamp(round32(toFloat31(p[j]) * ms), -1.0, 1.0);  // CLIP BY 1
-                        q[j] = std::uint32_t(std::int32_t(std::nearbyint(std::ldexp(y, 30))));  // FIX BY 30
-                    }
-                    double sc[4];
-                    sineCore(q, sc);
-                    for (int j = 0; j < 4; ++j) {
-                        const double u = store(round32(sc[j] + offs));                  // DM(-32..-26, I4)
-                        const double w = store(round32(bump(p[j] + rf) + u));
-                        s[l][o][j] = round32(bump(p[j] - rf) + w);
-                    }
-                }
-            }
-            mix(s, [&](int l, float v) { return round32(double(v) * gk[l]); }, true);
-            return out_;
-        }
-        if (routine_ == Routine::FoldedSine) {
-            double gk[2];
-            for (int l = 0; l < 2; ++l) {
-                for (int o = 0; o < 2; ++o)
-                    inc_[o][l] = fix31(round32(double(pitchIncrement) * double(rec_.ratio[o][l])));
-                const double g = gain(toFloat31(inc_[0][l]), 0x3EB0F34Du, 0x3DEBEF11u, 0x408AE2EAu);  // the saw's; DM(-22, I4)
-                const double c = double(mod_[l][0]);                                 // DM(-7, I2)
-                double x = double(std::bit_cast<float>(0x3EFC9646u));
-                for (const std::uint32_t k : {0xBFBB9043u, 0x3FEC7011u, 0xBF1A171Au, 0x3F800000u})
-                    x = round32(round32(x * c) + double(std::bit_cast<float>(k)));
-                const double poly = adr_detail::storeF32(x);                         // DM(-12, I4)
-                const double pi = double(pitchIncrement);                            // DM(-29, I2)
-                const double h = adr_detail::storeF32(newton(pi, double(std::bit_cast<float>(0x3E22F981u))));  // 1 / (2 pi); DM(-10, I4)
-                const double kk = round32(round32(double(std::bit_cast<float>(0x40490FD0u)) *
-                                                  double(std::bit_cast<float>(0x3F2AAA3Bu))) * pi);  // DM(0, I4) * 2 / 3 * inc
-                const double cp = round32(c + 1.0), cm = round32(1.0 - c);
-                gk[l] = round32(g * double(rec_.out[l]));
-                for (int o = 0; o < 2; ++o) {
-                    const std::uint32_t ph = phase_[o][l], inc = inc_[o][l];
-                    const std::uint32_t p[4] = {ph + inc, ph + 2 * inc, ph + 3 * inc, ph + 4 * inc};
-                    phase_[o][l] = p[3];
-                    double sn[4];
-                    sineCore(p, sn);
-                    for (int j = 0; j < 4; ++j) {
-                        const double a = std::fabs(round32(round32(sn[j] * cp) + cm));
-                        const double b = round32(1.0 - std::min(1.0, std::fabs(round32(a * h))));  // CLIP 1 BY a h
-                        const double bump = round32(round32(round32(b * b) * b) * kk);
-                        s[l][o][j] = round32(round32(bump + store(a)) - poly);       // a at DM(-32..-26, I4)
-                    }
-                }
-            }
-            mix(s, [&](int l, float v) { return round32(double(v) * gk[l]); }, true);
-            dcBlock();
-            return out_;
-        }
-        if (routine_ == Routine::BumpedWarpedSine) {
-            double gk[2];
-            for (int l = 0; l < 2; ++l) {
-                for (int o = 0; o < 2; ++o)
-                    inc_[o][l] = fix31(round32(double(pitchIncrement) * double(rec_.ratio[o][l])));
-                const double pi = double(pitchIncrement);                            // DM(-29, I2)
-                const double g = gain(pi, 0x3EB0F34Du, 0x3DEBEF11u, 0x408AE2EAu);   // the saw's; DM(-22, I4)
-                const double cm = round32(1.0 - double(mod_[l][0]));
-                const double e = round32(1.0 - round32(cm * cm));
-                const double lim = round32(1.0 - std::clamp(round32(pi * 5.5), -1.0, 1.0));
-                const double w = round32(e * lim);
-                const double ws = adr_detail::storeF32(w);                           // DM(-4, I4)
-                const double offs = adr_detail::storeF32(round32(w * double(std::bit_cast<float>(0x3F22F983u))));  // 2 / pi; DM(-12, I4)
-                const double n1 = newton(round32(1.0 - w), 1.0), n2 = newton(round32(1.0 + w), 1.0);
-                const double r1 = adr_detail::storeF32(n1), r2 = adr_detail::storeF32(n2);  // DM(20, I4), DM(22, I4)
-                const double d = adr_detail::storeF32(round32(round32(n1 - n2) * double(std::bit_cast<float>(0x40490FDBu))));  // DM(0, I4)
-                const double h = adr_detail::storeF32(newton(pi, 0.5));              // DM(-10, I4)
-                const double kk = round32(round32(d * double(std::bit_cast<float>(0x3F2AAA3Bu))) * pi);
-                const std::uint32_t wf = std::uint32_t(std::int32_t(std::nearbyint(std::ldexp(ws, 31))));  // FIX BY 31
-                const auto bump = [&](std::uint32_t q) {
-                    const double b = round32(1.0 - std::min(1.0, std::fabs(round32(toFloat31(q) * h))));  // CLIP 1 BY x h
-                    return round32(round32(round32(b * b) * b) * kk);
-                };
-                gk[l] = round32(g * double(rec_.out[l]));
-                for (int o = 0; o < 2; ++o) {
-                    const std::uint32_t ph = phase_[o][l], inc = inc_[o][l];
-                    const std::uint32_t p[4] = {ph + inc, ph + 2 * inc, ph + 3 * inc, ph + 4 * inc};
-                    phase_[o][l] = p[3];
-                    std::uint32_t q[4];
-                    for (int j = 0; j < 4; ++j) {
-                        const double x = toFloat31(p[j]);
-                        const double lo = round32(round32(x + 1.0) * r1), hi = round32(round32(x - 1.0) * r2);
-                        const double y = lo >= 1.0 ? hi : lo;                            // COMP, IF GE
-                        q[j] = (std::uint32_t(std::int32_t(std::nearbyint(std::ldexp(y, 30)))) << 1) + 0x40000000u;
-                    }
-                    double sc[4];
-                    sineCore(q, sc);
-                    for (int j = 0; j < 4; ++j) {
-                        const double u = store(round32(sc[j] + offs));                  // DM(-32..-26, I4)
-                        const double v = store(round32(bump(p[j] - 0x80000000u) + u));
-                        s[l][o][j] = round32(bump(p[j] + wf) + v);
-                    }
-                }
-            }
-            mix(s, [&](int l, float v) { return round32(double(v) * gk[l]); }, true);
-            return out_;
-        }
-        if (routine_ == Routine::WarpedSine || routine_ == Routine::HalfWarpedSine) {
+        // The routines of two oscillators a lane: each case gives a lane's words, then play (below).
+        increments(pitchIncrement);
+        const double pi = double(pitchIncrement);                                    // DM(-29, I2)
+        switch (routine_) {
+        case Routine::ParabolaSum: play([&](const LaneIn& in) {
+            const double f4 = toFloat31(in.inc);
+            const double f4s = adr_detail::storeF32(f4);                         // DM(-6, I4)
+            const double g = sawGain(f4);                                        // DM(-22, I4)
+            const double c = double(in.m1);                                 // DM(-7, I2), DM(-4, I4)
+            const double cm = round32(1.0 - c), ch = round32(c * 0.5);
+            const double hh = round32(ch * ch);
+            const double d = round32(round32(1.0 + round32(cm * cm)) - round32(hh + hh));
+            const double half = adr_detail::storeF32(newton(f4, 0.5));           // DM(-10, I4)
+            const double inv = adr_detail::storeF32(newton(d, 2.0));             // DM(0, I4)
+            const std::uint32_t off = fixed(0x1p30, c) << 1;  // FIX BY 30, ASHIFT 1
+            constexpr double k = double(std::bit_cast<float>(0x3F2AAAAAu));       // 2 / 3
+            const double dc = adr_detail::storeF32(round32(round32(k * round32(f4s * f4s)) - k));  // DM(-12, I4)
+            const double c1 = parabolaScale(f4s);                                // R6 reloaded before each call
+            return lane(round32(round32(double(in.out) * g) * inv), [=](std::uint32_t, __m128i p) {
+                const __m256d first = lanes::stored(lanes::parabola(p, half, c1));
+                return lanes::add(lanes::add(first, lanes::parabola(lanes::plus(p, 0u - off), half, c1)), dc);
+            });
+        }); break;
+        case Routine::ClippedSine: play([&](const LaneIn& in) {
+            const double g = sawGain(pi);                                        // DM(-22, I4)
+            const double c = double(in.m1);                                 // DM(-7, I2)
+            const double v = adr_detail::storeF32(round32(round32(round32(c * c) * 14.0) + 2.0));  // DM(-4, I4)
+            const double m = std::min(std::max(newton(toFloat31(in.inc), double(std::bit_cast<float>(0x3E3A2E7Fu))), 2.0), v);
+            const double ms = adr_detail::storeF32(m);                           // DM(20, I4)
+            const double r = newton(m, 1.0);
+            const double rs = adr_detail::storeF32(r);                           // DM(12, I4)
+            const double offs = adr_detail::storeF32(round32(r * double(std::bit_cast<float>(0x3F22F983u))));  // 2 / pi; DM(-12, I4)
+            const double d = adr_detail::storeF32(round32(ms * double(std::bit_cast<float>(0xBF490FDBu))));  // -pi / 4; DM(0, I4)
+            const double h = adr_detail::storeF32(newton(pi, 0.5));              // DM(-10, I4)
+            const double kk = round32(round32(d * double(std::bit_cast<float>(0x3F2AAA3Bu))) * pi);
+            const std::uint32_t rf = std::uint32_t(std::int32_t(std::nearbyint(rs * 0x1p31)));  // FIX BY 31
+            return lane(round32(round32(g * double(in.out)) * -2.0), [=](std::uint32_t, __m128i p) {
+                const __m128i q = lanes::fix30(lanes::clamp(lanes::mul(lanes::toFloat31(p), ms), -1.0, 1.0));  // CLIP BY 1
+                const __m256d u = lanes::stored(lanes::add(lanes::sineCore(q), offs));                         // DM(-32..-26, I4)
+                const __m256d w = lanes::stored(lanes::add(bumpAt(p, rf, h, kk), u));
+                return lanes::add(bumpAt(p, 0u - rf, h, kk), w);
+            });
+        }, kCleared); break;
+        case Routine::FoldedSine: play([&](const LaneIn& in) {
+            const double g = sawGain(toFloat31(in.inc));                     // DM(-22, I4)
+            const double c = double(in.m1);                                 // DM(-7, I2)
+            double x = double(std::bit_cast<float>(0x3EFC9646u));
+            for (const std::uint32_t k : {0xBFBB9043u, 0x3FEC7011u, 0xBF1A171Au, 0x3F800000u})
+                x = round32(round32(x * c) + double(std::bit_cast<float>(k)));
+            const double poly = adr_detail::storeF32(x);                         // DM(-12, I4)
+            const double h = adr_detail::storeF32(newton(pi, double(std::bit_cast<float>(0x3E22F981u))));  // 1 / (2 pi); DM(-10, I4)
+            const double kk = round32(round32(double(std::bit_cast<float>(0x40490FD0u)) *
+                                              double(std::bit_cast<float>(0x3F2AAA3Bu))) * pi);  // DM(0, I4) * 2 / 3 * inc
+            const double cp = round32(c + 1.0), cm = round32(1.0 - c);
+            return lane(round32(g * double(in.out)), [=](std::uint32_t, __m128i p) {
+                const __m256d a = lanes::abs(lanes::add(lanes::mul(lanes::sineCore(p), cp), cm));
+                const __m256d bump = cubicBump(lanes::fromWrap(lanes::mul(a, h)), kk);  // CLIP 1 BY a h
+                return lanes::add(lanes::add(bump, lanes::stored(a)), -poly);           // a at DM(-32..-26, I4)
+            });
+        }, kCleared); dcBlock(); break;
+        case Routine::BumpedWarpedSine: play([&](const LaneIn& in) {
+            const double g = sawGain(pi);                                        // DM(-22, I4)
+            const double w = warp(in.m1, pi);
+            const double ws = adr_detail::storeF32(w);                           // DM(-4, I4)
+            const double offs = adr_detail::storeF32(round32(w * double(std::bit_cast<float>(0x3F22F983u))));  // 2 / pi; DM(-12, I4)
+            const double n1 = newton(round32(1.0 - w), 1.0), n2 = newton(round32(1.0 + w), 1.0);
+            const double r1 = adr_detail::storeF32(n1), r2 = adr_detail::storeF32(n2);  // DM(20, I4), DM(22, I4)
+            const double d = adr_detail::storeF32(round32(round32(n1 - n2) * double(std::bit_cast<float>(0x40490FDBu))));  // DM(0, I4)
+            const double h = adr_detail::storeF32(newton(pi, 0.5));              // DM(-10, I4)
+            const double kk = round32(round32(d * double(std::bit_cast<float>(0x3F2AAA3Bu))) * pi);
+            const std::uint32_t wf = std::uint32_t(std::int32_t(std::nearbyint(ws * 0x1p31)));  // FIX BY 31
+            return lane(round32(g * double(in.out)), [=](std::uint32_t, __m128i p) {
+                const __m256d sc = lanes::sineCore(lanes::plus(warped(p, r1, r2), 0x40000000u));
+                const __m256d u = lanes::stored(lanes::add(sc, offs));                  // DM(-32..-26, I4)
+                const __m256d v = lanes::stored(lanes::add(bumpAt(p, 0x80000000u, h, kk), u));
+                return lanes::add(bumpAt(p, wf, h, kk), v);
+            });
+        }, kCleared); break;
+        case Routine::WarpedSine: case Routine::HalfWarpedSine: play([&](const LaneIn& in) {
             const bool half = routine_ == Routine::HalfWarpedSine;
-            double gk[2];
-            for (int l = 0; l < 2; ++l) {
-                for (int o = 0; o < 2; ++o)
-                    inc_[o][l] = fix31(round32(double(pitchIncrement) * double(rec_.ratio[o][l])));
-                const double fr = toFloat31(inc_[0][l]);
-                const double fi = adr_detail::storeF32(fr);                          // DM(-6, I4)
-                const double g = gain(fr, 0x3F30F34Bu, 0x3E6BEF0Fu, 0x400AE2EBu);   // the sine's; DM(-22, I4)
-                const double cm = round32(1.0 - double(mod_[l][0]));
-                const double e = round32(1.0 - round32(cm * cm));
-                const double lim = round32(1.0 - std::clamp(round32(fi * 5.5), -1.0, 1.0));
-                const double w = round32(e * lim);                                   // DM(-4, I4) stored, register used
-                const double r1 = adr_detail::storeF32(newton(round32(1.0 - w), 1.0));  // DM(20, I4)
-                const double r2 = half ? 0.0 : adr_detail::storeF32(newton(round32(1.0 + w), 1.0));  // DM(22, I4)
-                gk[l] = round32(g * double(rec_.out[l]));
-                for (int o = 0; o < 2; ++o) {
-                    const std::uint32_t ph = phase_[o][l], inc = inc_[o][l];
-                    const std::uint32_t p[4] = {ph + inc, ph + 2 * inc, ph + 3 * inc, ph + 4 * inc};
-                    phase_[o][l] = p[3];
-                    std::uint32_t q[4];
-                    for (int j = 0; j < 4; ++j) {
-                        if (half) {
-                            const double y = std::min(1.0, round32(toFloat31(p[j] & 0x7FFFFFFFu) * r1));  // CLIP BY 1
-                            q[j] = std::uint32_t(std::int64_t(std::nearbyint(std::ldexp(y, 30)))) << 1;
-                            if (p[j] >> 31) q[j] -= 0x80000000u;
-                            continue;
-                        }
-                        const double x = toFloat31(p[j]);
-                        const double lo = round32(round32(x + 1.0) * r1), hi = round32(round32(x - 1.0) * r2);
-                        const double y = lo >= 1.0 ? hi : lo;                            // COMP, IF GE
-                        q[j] = std::uint32_t(std::int32_t(std::nearbyint(std::ldexp(y, 30)))) << 1;  // FIX BY 30, << 1
-                    }
-                    sineCore(q, s[l][o]);
-                }
-            }
-            mix(s, [&](int l, float v) { return round32(double(v) * gk[l]); });
-            return out_;
-        }
-        if (routine_ == Routine::PoleSine || routine_ == Routine::PoleSineDouble) {
+            const double fr = toFloat31(in.inc);
+            const double g = sineGain(fr);                                       // DM(-22, I4)
+            const double w = warp(in.m1, adr_detail::storeF32(fr));                  // DM(-6, I4); DM(-4, I4) stored, register used
+            const double r1 = adr_detail::storeF32(newton(round32(1.0 - w), 1.0));  // DM(20, I4)
+            const double r2 = half ? 0.0 : adr_detail::storeF32(newton(round32(1.0 + w), 1.0));  // DM(22, I4)
+            return lane(round32(g * double(in.out)), [=](std::uint32_t, __m128i p) {
+                if (!half) return lanes::sineCore(warped(p, r1, r2));
+                const __m128i sign = _mm_set1_epi32(int(0x80000000u));
+                const __m256d y = lanes::min(lanes::set1(1.0), lanes::mul(lanes::toFloat31(_mm_andnot_si128(sign, p)), r1));  // CLIP BY 1
+                // FIX BY 30, << 1, half a cycle on for the second half; r1 < 0 past an increment of 1 or below 0
+                return lanes::sineCore(_mm_add_epi32(_mm_slli_epi32(lanes::lowFix30(y), 1), _mm_and_si128(sign, p)));
+            });
+        }); break;
+        case Routine::PoleSine: case Routine::PoleSineDouble: play([&](const LaneIn& in) {
             const bool dbl = routine_ == Routine::PoleSineDouble;
-            double gk[2];
-            for (int l = 0; l < 2; ++l) {
-                for (int o = 0; o < 2; ++o)
-                    inc_[o][l] = fix31(round32(double(pitchIncrement) * double(rec_.ratio[o][l])));
-                const double fi = toFloat31(inc_[0][l]);
-                const double g = gain(fi, 0x3F30F34Bu, 0x3E6BEF0Fu, 0x400AE2EBu);   // the sine's; DM(-22, I4)
-                double a = round32(double(std::bit_cast<float>(dbl ? 0x3F7AE148u : 0x3F7CAC08u)) -
-                                   round32(fi * (dbl ? 8.0 : 4.0)));
-                if (a < 0) a = 0;                                                     // IF LT R4 = M0
-                const double br = round32(a * double(mod_[l][0]));
-                const double b = adr_detail::storeF32(br);                           // DM(14, I4)
-                const double gb = adr_detail::storeF32(round32(1.0 - round32(br * double(std::bit_cast<float>(dbl ? 0x3F333333u : 0x3F59999Au)))));  // DM(16, I4)
-                const double bb = dbl ? br : b;  // 0x122998 squares the register, 0x1227D8 the store
-                const double b2 = adr_detail::storeF32(round32(round32(bb * bb) + 1.0));  // DM(18, I4)
-                const double twoB = adr_detail::storeF32(round32(bb + bb));          // DM(0, I4)
-                gk[l] = round32(round32(g * gb) * double(rec_.out[l]));
-                for (int o = 0; o < 2; ++o) {
-                    const std::uint32_t ph = phase_[o][l], inc = inc_[o][l];
-                    const std::uint32_t p[4] = {ph + inc, ph + 2 * inc, ph + 3 * inc, ph + 4 * inc};
-                    const std::uint32_t pq[4] = {p[0] + 0x40000000u, p[1] + 0x40000000u, p[2] + 0x40000000u, p[3] + 0x40000000u};
-                    phase_[o][l] = p[3];
-                    double cs[4], sn[4];
-                    sineCore(pq, cs);
-                    const std::uint32_t p2[4] = {p[0] * 2, p[1] * 2, p[2] * 2, p[3] * 2};
-                    sineCore(dbl ? p2 : p, sn);
-                    for (int j = 0; j < 4; ++j)
-                        s[l][o][j] = newton(round32(b2 + round32(sn[j] * twoB)), store(cs[j]));  // DM(-32..-26, I4)
-                }
-            }
-            mix(s, [&](int l, float v) { return round32(double(v) * gk[l]); });
-            return out_;
+            const double fi = toFloat31(in.inc);
+            const double g = sineGain(fi);                                       // DM(-22, I4)
+            double a = round32(double(std::bit_cast<float>(dbl ? 0x3F7AE148u : 0x3F7CAC08u)) -
+                               round32(fi * (dbl ? 8.0 : 4.0)));
+            if (a < 0) a = 0;                                                     // IF LT R4 = M0
+            const double br = round32(a * double(in.m1));
+            const double b = adr_detail::storeF32(br);                           // DM(14, I4)
+            const double gb = adr_detail::storeF32(round32(1.0 - round32(br * double(std::bit_cast<float>(dbl ? 0x3F333333u : 0x3F59999Au)))));  // DM(16, I4)
+            const double bb = dbl ? br : b;  // 0x122998 squares the register, 0x1227D8 the store
+            const double b2 = adr_detail::storeF32(round32(round32(bb * bb) + 1.0));  // DM(18, I4)
+            const double twoB = adr_detail::storeF32(round32(bb + bb));          // DM(0, I4)
+            return lane(round32(round32(g * gb) * double(in.out)), [=](std::uint32_t, __m128i p) {
+                const __m256d cs = lanes::sineCore(lanes::plus(p, 0x40000000u));
+                const __m256d sn = lanes::sineCore(dbl ? _mm_slli_epi32(p, 1) : p);
+                return newton(lanes::add(lanes::mul(sn, twoB), b2), lanes::stored(cs));  // DM(-32..-26, I4)
+            });
+        }); break;
+        case Routine::SyncPulseFade: play([&](const LaneIn& in) {
+            const double v2r = round32(2.0 * squeezeFactor(round32(double(in.m1) * 0.75)));  // F4 + F4
+            const double fi = adr_detail::storeF32(toFloat31(in.inc));     // DM(-6, I4)
+            const double c = adr_detail::storeF32(round32(toFloat31(in.inc) * v2r));  // DM(4, I4)
+            const double k1 = pulseSlope(c);    // DM(14, I4)
+            const double g1 = sawGain(c);                                      // DM(-10, I4)
+            const double lim2 = adr_detail::storeF32(round32(1.0 - std::clamp(round32(fi * 4.0), -1.0, 1.0)));
+            const double a2r = round32(round32(std::clamp(0.0, -lim2, lim2) * 0.5) + 0.5);
+            const double a2 = adr_detail::storeF32(a2r);                       // DM(-2, I4)
+            const double k2 = pulseSlope(fi);   // DM(12, I4)
+            const double r = adr_detail::storeF32(newton(round32(1.0 - a2r), a2r));  // DM(-20, I4)
+            const double bias = round32(1.0 - round32(0.5 * r));
+            const std::uint32_t m = fixed(0x1p25, adr_detail::storeF32(v2r));        // DM(-24, I4)
+            return lane(round32(sawGain(fi) * double(in.out)), [=](std::uint32_t inc, __m128i p) {
+                const __m256d u = pulseAt(slave(p, m), 0.5, k1, g1, 1.0);       // DM(-32..-26, I4)
+                const std::uint32_t back = 0xC0000000u + inc + inc;
+                return lanes::add(lanes::mul(lanes::stored(u), pulseAt(lanes::plus(p, 0u - back), a2, k2, 0.5, 0.5)), -bias);
+            });
+        }, kCleared); break;
+        case Routine::SyncPulsePairSaw: play([&](const LaneIn& in) {
+            const double v2r = round32(2.0 * squeezeFactor(in.m1));       // F4 + F4
+            const double fi = adr_detail::storeF32(toFloat31(in.inc));     // DM(-6, I4)
+            const double cr = round32(toFloat31(in.inc) * v2r);
+            const double c = adr_detail::storeF32(cr);                         // DM(4, I4)
+            const double cq = adr_detail::storeF32(round32(0.25 * cr));        // DM(6, I4)
+            const double k1 = pulseSlope(c);    // DM(14, I4)
+            const double g1 = sawGain(c);                                      // DM(-10, I4)
+            const double kq = pulseSlope(cq);   // DM(-8, I4)
+            const double gq = sawGain(cq);                                     // DM(16, I4)
+            const double lim2 = adr_detail::storeF32(round32(1.0 - std::clamp(round32(fi * 4.0), -1.0, 1.0)));
+            const double a2r = round32(round32(-lim2 * 0.5) + 0.5);
+            const double a2 = adr_detail::storeF32(a2r);                       // DM(-2, I4)
+            const double k2 = pulseSlope(fi);   // DM(12, I4)
+            const double bias = adr_detail::storeF32(
+                round32(1.0 - newton(round32(2.0 * round32(1.0 - a2r)), a2r)));  // DM(-20, I4)
+            const double g2 = sawGain(fi);                                     // DM(-12, I4)
+            const std::uint32_t m = fixed(0x1p25, adr_detail::storeF32(v2r));        // DM(-24, I4)
+            const std::uint32_t mq = fixed(0x1p25, adr_detail::storeF32(round32(0.25 * v2r)));  // DM(-22, I4)
+            return lane(round32(round32(g2 * -0.5) * double(in.out)), [=](std::uint32_t, __m128i p) {
+                const __m256d u = lanes::stored(pulseAt(slave(p, m), 0.5, k1, g1, 1.0));  // DM(-32..-26, I4)
+                const __m256d uq = pulseAt(lanes::plus(slave(p, mq), 0x40000000u), 0.5, kq, gq, 1.0);
+                const __m256d y1 = lanes::stored(lanes::mul(uq, u));
+                const __m256d y2 = lanes::stored(lanes::mul(pulseAt(p, a2, k2, 0.25, 0.25), y1));
+                return lanes::add(lanes::mul(lanes::add(lanes::mul(lanes::saw(p), g2), -1.0), y2), bias);
+            });
+        }, kCleared); break;
+        case Routine::SyncPulseSaw: play([&](const LaneIn& in) {
+            const double vr = squeezeFactor(in.m1);
+            const double fi = adr_detail::storeF32(toFloat31(in.inc));       // DM(-6, I4)
+            const double c = adr_detail::storeF32(round32(toFloat31(in.inc) * vr));  // DM(4, I4)
+            const double k1 = pulseSlope(c);    // DM(14, I4)
+            const double g1 = sawGain(c);                                        // DM(-10, I4)
+            const double lim2 = adr_detail::storeF32(round32(1.0 - std::clamp(round32(fi * 4.0), -1.0, 1.0)));
+            const double a2r = round32(round32(-lim2 * 0.5) + 0.5);
+            const double a2 = adr_detail::storeF32(a2r);                         // DM(-2, I4)
+            const double k2 = pulseSlope(fi);   // DM(12, I4)
+            const double r = adr_detail::storeF32(newton(round32(1.0 - a2r), a2r));    // DM(-20, I4)
+            const double g2 = sawGain(fi);                                       // DM(-12, I4)
+            const double bias = round32(1.0 - round32(0.5 * r));
+            const std::uint32_t m = fixed(0x1p25, adr_detail::storeF32(vr));           // DM(-24, I4)
+            return lane(round32(round32(g2 * -0.5) * double(in.out)), [=](std::uint32_t, __m128i p) {
+                const __m256d u = lanes::stored(pulseAt(slave(p, m), 0.5, k1, g1, 1.0));  // DM(-32..-26, I4)
+                const __m256d y = lanes::stored(lanes::mul(u, pulseAt(p, a2, k2, 0.5, 0.5)));
+                return lanes::add(lanes::mul(y, lanes::add(lanes::mul(lanes::saw(p), g2), -1.0)), bias);
+            });
+        }, kCleared); break;
+        case Routine::SyncPulse: play([&](const LaneIn& in) {
+            const double vr = squeezeFactor(in.m1);
+            const double fi = adr_detail::storeF32(toFloat31(in.inc));       // DM(-6, I4)
+            // c from the registers (the FLOAT and the interpolated v), then stored
+            const double cr = round32(toFloat31(in.inc) * vr);
+            const double c = adr_detail::storeF32(cr);                           // DM(4, I4)
+            const double lim1 = round32(1.0 - std::clamp(round32(cr * 4.0), -1.0, 1.0));
+            // DM(-12, I1), both lanes: 0 until the first key on binds I1
+            const std::uint32_t word = bound_ ? width_ : 0u;
+            const double w = round32(2.0 * round32(toFloat31(word) - 0.5));
+            const double wcr = std::clamp(w, -lim1, lim1);
+            const double wc = adr_detail::storeF32(wcr);                          // DM(-4, I4)
+            const double a1 = adr_detail::storeF32(round32(round32(wcr * 0.5) + 0.5));  // DM(2, I4)
+            const double k1 = pulseSlope(c);    // DM(14, I4)
+            const double r = adr_detail::storeF32(newton(round32(1.0 - std::fabs(wcr)),
+                                                         round32(1.0 - std::fabs(w))));  // DM(16, I4)
+            const double g1 = sawGain(c);                                        // DM(-10, I4)
+            const double lim2 = round32(1.0 - std::clamp(round32(fi * 4.0), -1.0, 1.0));
+            const double a2 = adr_detail::storeF32(round32(round32(-lim2 * 0.5) + 0.5));  // DM(-2, I4)
+            const double k2 = pulseSlope(fi);   // DM(12, I4)
+            const double g2 = sawGain(fi);                                       // DM(-12, I4)
+            const std::uint32_t m = fixed(0x1p25, adr_detail::storeF32(vr));           // DM(-24, I4)
+            return lane(round32(round32(round32(g2 * double(in.out)) * g1) * r), [=](std::uint32_t, __m128i p) {
+                const __m256d t0 = lanes::stored(lanes::softPulse(lanes::plus(slave(p, m), word), a1, k1));  // DM(-32..-26, I4)
+                const __m256d wnd = pulseAt(p, a2, k2, 0.5, 0.5);
+                return lanes::add(lanes::add(lanes::mul(wnd, lanes::add(t0, -1.0)), 1.0), wc);
+            });
+        }, kCleared); dcBlock(); break;
+        case Routine::SyncSaw: play([&](const LaneIn& in) {
+            const double v = adr_detail::storeF32(squeezeFactor(in.m1));   // DM(-24, I4)
+            const double g = sawGain(round32(pi * v));                            // DM(-12, I4)
+            const std::int32_t n = std::int32_t(std::trunc(v));                   // TRUNC
+            const double fr = adr_detail::storeF32(round32(v - double(n)));       // DM(0, I4)
+            const std::int32_t lim = std::int32_t(std::uint32_t(n) << 25);        // DM(-16, I4)
+            const std::uint32_t m = fixed(0x1p25, v);                                   // DM(-18, I4)
+            const double inv = newton(v, 1.0), halfInc = newton(pi, 0.5);
+            const double hInc = adr_detail::storeF32(halfInc);                    // DM(12, I4)
+            const double h = adr_detail::storeF32(round32(inv * halfInc));        // DM(14, I4)
+            const std::uint32_t off = fix31(-inv);                                // DM(-14, I4)
+            return lane(round32(-g * double(in.out)), [=](std::uint32_t, __m128i p) {
+                const __m128i r = _mm_min_epi32(_mm_set1_epi32(lim), _mm_max_epi32(_mm_set1_epi32(-lim), lanes::highWord(lanes::plus(p, off), m)));  // CLIP
+                const __m256d e = lanes::nearWrap(lanes::plus(_mm_slli_epi32(r, 7), 0x80000000u), h);
+                const __m256d u = lanes::saw(slave(p, m));
+                const __m256d s1 = lanes::stored(lanes::sub(u, lanes::corner(e, u)));  // DM(-32..-26, I4)
+                const __m256d eInc = lanes::nearWrap(p, hInc);
+                return lanes::sub(lanes::mul(lanes::corner(eInc, lanes::toFloat31(p)), -fr), s1);
+            });
+        }, kCleared); break;
+        case Routine::WindowedTriangle: play([&](const LaneIn& in) {
+            const double vr = squeezeFactor(in.m1);
+            const double cr = round32(vr * pi);
+            const double c0 = adr_detail::storeF32(cr);                          // DM(-6, I4)
+            const double g = sawGain(cr);                                        // DM(-22, I4)
+            const double half = adr_detail::storeF32(newton(c0, 0.5));           // DM(-10, I4)
+            const std::uint32_t m = fixed(0x1p25, adr_detail::storeF32(vr));           // DM(-24, I4)
+            const double c1 = parabolaScale(c0), c2 = parabolaScale(c1);
+            return lane(round32(g * double(in.out)), [=](std::uint32_t, __m128i p) {
+                alignas(16) std::uint32_t sp[4];
+                _mm_store_si128(reinterpret_cast<__m128i*>(sp), p);
+                for (std::uint32_t& w : sp) w = ssfr(w, m) << 6;
+                const __m128i q = _mm_load_si128(reinterpret_cast<const __m128i*>(sp));
+                const __m256d tri = lanes::stored(parabolaPair(q, 0x80000000u, half, c1, c2));  // DM(-32..-26, I4)
+                return lanes::mul(lanes::add(lanes::mul(lanes::sineCore(p), -0.5), 0.5), tri);
+            });
+        }, kCleared); dcBlock(); break;
+        case Routine::WindowedSine: play([&](const LaneIn& in) {
+            const double vr = squeezeFactor(in.m1);
+            const double v = adr_detail::storeF32(vr);  // DM(-24, I4)
+            // the bias s / d
+            const std::uint32_t q = (fixed(0x1p26, vr) << 5) + 0x40000000u;
+            double sn = _mm256_cvtsd_f64(lanes::sineCore(_mm_set1_epi32(int(q))));
+            double d = round32(round32(round32(round32(1.0 - round32(vr * vr)) * vr) *
+                                       double(std::bit_cast<float>(0x40490FDBu))) * 2.0);
+            if (d == 0.0) sn = 1.0, d = 4.0;  // IF EQ
+            const double bias = adr_detail::storeF32(newton(d, sn));  // DM(-12, I4)
+            const double g = sawGain(round32(toFloat31(in.inc) * v));  // DM(-22, I4)
+            return lane(round32(g * double(in.out)), [=](std::uint32_t, __m128i p) {
+                const __m256d x = lanes::mul(_mm256_mul_pd(lanes::toFloat31(p), lanes::set1(0x1p-6)), v);
+                const __m256d s1 = lanes::stored(lanes::sineCore(_mm_slli_epi32(lanes::fix31(x), 6)));  // DM(-32..-26, I4)
+                return lanes::add(lanes::mul(lanes::add(lanes::mul(lanes::sineCore(p), -0.5), 0.5), s1), bias);
+            });
+        }, kCleared); break;
+        case Routine::SqueezedSine: play([&](const LaneIn& in) {
+            const double f4 = toFloat31(in.inc);
+            const double g = sineGain(f4);  // DM(-22, I4)
+            const double c = double(in.m1);
+            const double big = adr_detail::storeF32(round32(round32(round32(c * c) * 15.0) + 1.0));  // DM(-4, I4)
+            const double kr = std::min(std::max(newton(f4, double(std::bit_cast<float>(0x3E3A2E7Fu))), 1.0), big);
+            const double k = adr_detail::storeF32(kr);                                           // DM(20, I4)
+            const double bias = round32(1.0 - double(adr_detail::storeF32(newton(kr, 1.0))));  // DM(12, I4)
+            return lane(round32(-g * double(in.out)), [=](std::uint32_t, __m128i p) {
+                const __m256d x = lanes::clamp(lanes::mul(lanes::toFloat31(p), k), -1.0, 1.0);
+                return lanes::add(lanes::sineCore(_mm_slli_epi32(lanes::fix30(x), 1)), -bias);  // FIX BY 30, ASHIFT 1
+            });
+        }); break;
+        case Routine::Parabolic: play([&](const LaneIn& in) {
+            const Shape sh = shape(in.inc, in.m1, in.m2);
+            const double c1 = parabolaScale(sh.c), c2 = parabolaScale(c1);
+            return lane(round32(round32(in.out * sh.gain) * sh.inv), [=](std::uint32_t, __m128i p) {
+                return parabolaPair(p, 0u - sh.offset, sh.half, c1, c2);
+            });
+        }); break;
+        case Routine::ShapedPulse: play([&](const LaneIn& in) {
+            const double lim = round32(1.0 - std::clamp(round32(toFloat31(in.inc) * 5.5), -1.0, 1.0));
+            const double x = std::clamp(round32(std::clamp(double(in.m1), -lim, lim) + double(in.m2)), -1.0, 1.0);
+            const std::uint32_t w = fixed(0x1p30, x) * 2u - 0x80000000u;  // FIX BY 30
+            return lane(-double(in.out), [=](std::uint32_t inc, __m128i p) {
+                return pulse(inc, p, w, double(std::bit_cast<float>(0x3F333333u)));  // R6 = 0.7
+            });
+        }); break;
+        case Routine::SawPair: play([&](const LaneIn& in) {
+            const std::uint32_t off = fixed(0x1p30, -double(in.m1)) * 2u;  // FIX BY 30; R1 + R1
+            return lane(double(in.out), [=](std::uint32_t inc, __m128i p) {
+                const double f4 = toFloat31(inc), half = newton(f4, 0.5), g = -round32(0.5 * sawGainRegister(f4));
+                const __m256d first = lanes::stored(lanes::mul(lanes::smoothSaw(p, half), g));
+                return lanes::add(lanes::mul(lanes::smoothSaw(lanes::plus(p, off), half), g), first);
+            });
+        }); break;
+        case Routine::Sine: play([&](const LaneIn& in) {
+            return lane(round32(sineGain(pi) * in.out), [](std::uint32_t, __m128i p) {
+                return lanes::sineCore(lanes::plus(p, 0x40000000u));  // 0x12495B
+            });
+        }); break;
+        case Routine::Triangle: play([&](const LaneIn& in) {
+            const double half = adr_detail::storeF32(newton(pi, 0.5));  // DM(-10, I4)
+            const double c1 = parabolaScale(pi), c2 = parabolaScale(c1);
+            // 0x120FB5: the core on the phases minus the core half a cycle away
+            return lane(round32(sawGain(pi) * in.out), [=](std::uint32_t, __m128i p) {
+                return parabolaPair(p, 0x80000000u, half, c1, c2);
+            });
+        }); break;
+        case Routine::Pulse: play([&](const LaneIn& in) {
+            const std::uint32_t w = bound_ ? 2 * width_ : 0;
+            return lane(double(in.out), [=](std::uint32_t inc, __m128i p) { return pulse(inc, p, w, 1.0); });
+        }); break;
+        default: play([&](const LaneIn& in) {   // Saw
+            return lane(double(in.out), [](std::uint32_t inc, __m128i p) {  // 0x12474C
+                const double f4 = toFloat31(inc);
+                return lanes::mul(lanes::smoothSaw(p, newton(f4, 0.5)), -sawGainRegister(f4));
+            });
+        }); break;
         }
-        if (routine_ == Routine::SyncPulseFade) {
-            double gk[2];
-            for (int l = 0; l < 2; ++l) {
-                for (int o = 0; o < 2; ++o)
-                    inc_[o][l] = fix31(round32(double(pitchIncrement) * double(rec_.ratio[o][l])));
-                const double v2r = round32(2.0 * squeezeFactor(round32(double(mod_[l][0]) * 0.75)));  // F4 + F4
-                const double v2 = adr_detail::storeF32(v2r);                       // DM(-24, I4)
-                const double fi = adr_detail::storeF32(toFloat31(inc_[0][l]));     // DM(-6, I4)
-                const double c = adr_detail::storeF32(round32(toFloat31(inc_[0][l]) * v2r));  // DM(4, I4)
-                const double k1 = adr_detail::storeF32(std::max(newton(c, 0.5), 2.0));    // DM(14, I4)
-                const double g1 = gain(c, 0x3EB0F34Du, 0x3DEBEF11u, 0x408AE2EAu);      // DM(-10, I4)
-                const double lim2 = adr_detail::storeF32(round32(1.0 - std::clamp(round32(fi * 4.0), -1.0, 1.0)));
-                const double a2r = round32(round32(std::clamp(0.0, -lim2, lim2) * 0.5) + 0.5);
-                const double a2 = adr_detail::storeF32(a2r);                       // DM(-2, I4)
-                const double k2 = adr_detail::storeF32(std::max(newton(fi, 0.5), 2.0));   // DM(12, I4)
-                const double r = adr_detail::storeF32(newton(round32(1.0 - a2r), a2r));  // DM(-20, I4)
-                const double g2 = gain(fi, 0x3EB0F34Du, 0x3DEBEF11u, 0x408AE2EAu);     // DM(-12, I4)
-                const double bias = round32(1.0 - round32(0.5 * r));
-                gk[l] = round32(g2 * double(rec_.out[l]));
-                const std::uint32_t m = std::uint32_t(std::int64_t(std::nearbyint(std::ldexp(v2, 25))));  // FIX BY 25
-                for (int o = 0; o < 2; ++o) {
-                    const std::uint32_t ph = phase_[o][l], inc = inc_[o][l];
-                    const std::uint32_t p[4] = {ph + inc, ph + 2 * inc, ph + 3 * inc, ph + 4 * inc};
-                    phase_[o][l] = p[3];
-                    const std::uint32_t back = 0xC0000000u + inc + inc;
-                    for (int j = 0; j < 4; ++j) {
-                        const std::uint32_t q = std::uint32_t((std::uint64_t(p[j]) * m) >> 32) << 7;
-                        const double u = store(round32(round32(softPulse(q, 0.5, k1) * g1) + 1.0));  // DM(-32..-26, I4)
-                        const double wnd = round32(round32(softPulse(p[j] - back, a2, k2) * 0.5) + 0.5);
-                        s[l][o][j] = round32(round32(u * wnd) - bias);
-                    }
-                }
-            }
-            mix(s, [&](int l, float b) { return round32(double(b) * gk[l]); }, true);
-            return out_;
-        }
-        if (routine_ == Routine::SyncPulsePairSaw) {
-            double gk[2];
-            const auto fixed25 = [](double x) { return std::uint32_t(std::int64_t(std::nearbyint(std::ldexp(x, 25)))); };
-            for (int l = 0; l < 2; ++l) {
-                for (int o = 0; o < 2; ++o)
-                    inc_[o][l] = fix31(round32(double(pitchIncrement) * double(rec_.ratio[o][l])));
-                const double v2r = round32(2.0 * squeezeFactor(mod_[l][0]));       // F4 + F4
-                const double v2 = adr_detail::storeF32(v2r);                       // DM(-24, I4)
-                const double vq = adr_detail::storeF32(round32(0.25 * v2r));       // DM(-22, I4)
-                const double fi = adr_detail::storeF32(toFloat31(inc_[0][l]));     // DM(-6, I4)
-                const double cr = round32(toFloat31(inc_[0][l]) * v2r);
-                const double c = adr_detail::storeF32(cr);                         // DM(4, I4)
-                const double cq = adr_detail::storeF32(round32(0.25 * cr));        // DM(6, I4)
-                const double k1 = adr_detail::storeF32(std::max(newton(c, 0.5), 2.0));    // DM(14, I4)
-                const double g1 = gain(c, 0x3EB0F34Du, 0x3DEBEF11u, 0x408AE2EAu);      // DM(-10, I4)
-                const double kq = adr_detail::storeF32(std::max(newton(cq, 0.5), 2.0));   // DM(-8, I4)
-                const double gq = gain(cq, 0x3EB0F34Du, 0x3DEBEF11u, 0x408AE2EAu);     // DM(16, I4)
-                const double lim2 = adr_detail::storeF32(round32(1.0 - std::clamp(round32(fi * 4.0), -1.0, 1.0)));
-                const double a2r = round32(round32(-lim2 * 0.5) + 0.5);
-                const double a2 = adr_detail::storeF32(a2r);                       // DM(-2, I4)
-                const double k2 = adr_detail::storeF32(std::max(newton(fi, 0.5), 2.0));   // DM(12, I4)
-                const double bias = adr_detail::storeF32(
-                    round32(1.0 - newton(round32(2.0 * round32(1.0 - a2r)), a2r)));  // DM(-20, I4)
-                const double g2 = gain(fi, 0x3EB0F34Du, 0x3DEBEF11u, 0x408AE2EAu);     // DM(-12, I4)
-                gk[l] = round32(round32(g2 * -0.5) * double(rec_.out[l]));
-                const std::uint32_t m = fixed25(v2), mq = fixed25(vq);
-                for (int o = 0; o < 2; ++o) {
-                    const std::uint32_t ph = phase_[o][l], inc = inc_[o][l];
-                    const std::uint32_t p[4] = {ph + inc, ph + 2 * inc, ph + 3 * inc, ph + 4 * inc};
-                    phase_[o][l] = p[3];
-                    for (int j = 0; j < 4; ++j) {
-                        const std::uint32_t q = std::uint32_t((std::uint64_t(p[j]) * m) >> 32) << 7;
-                        const double u = store(round32(round32(softPulse(q, 0.5, k1) * g1) + 1.0));  // DM(-32..-26, I4)
-                        const std::uint32_t qq = (std::uint32_t((std::uint64_t(p[j]) * mq) >> 32) << 7) - 0xC0000000u;
-                        const double uq = round32(round32(softPulse(qq, 0.5, kq) * gq) + 1.0);
-                        const double y1 = store(round32(uq * u));
-                        const double wnd = round32(round32(softPulse(p[j], a2, k2) * 0.25) + 0.25);
-                        const double y2 = store(round32(wnd * y1));
-                        const double saw = round32(round32(toFloat31(p[j] ^ 0x80000000u) * g2) - 1.0);
-                        s[l][o][j] = round32(round32(saw * y2) + bias);
-                    }
-                }
-            }
-            mix(s, [&](int l, float b) { return round32(double(b) * gk[l]); }, true);
-            return out_;
-        }
-        if (routine_ == Routine::SyncPulseSaw) {
-            double gk[2];
-            for (int l = 0; l < 2; ++l) {
-                for (int o = 0; o < 2; ++o)
-                    inc_[o][l] = fix31(round32(double(pitchIncrement) * double(rec_.ratio[o][l])));
-                const double v = adr_detail::storeF32(squeezeFactor(mod_[l][0]));   // DM(-24, I4)
-                const double fi = adr_detail::storeF32(toFloat31(inc_[0][l]));       // DM(-6, I4)
-                const double c = adr_detail::storeF32(round32(toFloat31(inc_[0][l]) * squeezeFactor(mod_[l][0])));  // DM(4, I4)
-                const double k1 = adr_detail::storeF32(std::max(newton(c, 0.5), 2.0));    // DM(14, I4)
-                const double g1 = gain(c, 0x3EB0F34Du, 0x3DEBEF11u, 0x408AE2EAu);      // DM(-10, I4)
-                const double lim2 = adr_detail::storeF32(round32(1.0 - std::clamp(round32(fi * 4.0), -1.0, 1.0)));
-                const double a2r = round32(round32(-lim2 * 0.5) + 0.5);
-                const double a2 = adr_detail::storeF32(a2r);                         // DM(-2, I4)
-                const double k2 = adr_detail::storeF32(std::max(newton(fi, 0.5), 2.0));   // DM(12, I4)
-                const double r = adr_detail::storeF32(newton(round32(1.0 - a2r), a2r));    // DM(-20, I4)
-                const double g2 = gain(fi, 0x3EB0F34Du, 0x3DEBEF11u, 0x408AE2EAu);     // DM(-12, I4)
-                const double bias = round32(1.0 - round32(0.5 * r));
-                gk[l] = round32(round32(g2 * -0.5) * double(rec_.out[l]));
-                const std::uint32_t m = std::uint32_t(std::int64_t(std::nearbyint(std::ldexp(v, 25))));  // FIX BY 25
-                for (int o = 0; o < 2; ++o) {
-                    const std::uint32_t ph = phase_[o][l], inc = inc_[o][l];
-                    const std::uint32_t p[4] = {ph + inc, ph + 2 * inc, ph + 3 * inc, ph + 4 * inc};
-                    phase_[o][l] = p[3];
-                    for (int j = 0; j < 4; ++j) {
-                        const std::uint32_t q = std::uint32_t((std::uint64_t(p[j]) * m) >> 32) << 7;
-                        const double u = store(round32(round32(softPulse(q, 0.5, k1) * g1) + 1.0));  // DM(-32..-26, I4)
-                        const double wnd = round32(round32(softPulse(p[j], a2, k2) * 0.5) + 0.5);
-                        const double y = store(round32(u * wnd));
-                        const double saw = round32(round32(toFloat31(p[j] ^ 0x80000000u) * g2) - 1.0);
-                        s[l][o][j] = round32(round32(y * saw) + bias);
-                    }
-                }
-            }
-            mix(s, [&](int l, float b) { return round32(double(b) * gk[l]); }, true);
-            return out_;
-        }
-        if (routine_ == Routine::SyncPulse) {
-            double gk[2];
-            for (int l = 0; l < 2; ++l) {
-                for (int o = 0; o < 2; ++o)
-                    inc_[o][l] = fix31(round32(double(pitchIncrement) * double(rec_.ratio[o][l])));
-                const double v = adr_detail::storeF32(squeezeFactor(mod_[l][0]));   // DM(-24, I4)
-                const double fi = adr_detail::storeF32(toFloat31(inc_[0][l]));       // DM(-6, I4)
-                // c from the registers (the FLOAT and the interpolated v), then stored
-                const double cr = round32(toFloat31(inc_[0][l]) * squeezeFactor(mod_[l][0]));
-                const double c = adr_detail::storeF32(cr);                           // DM(4, I4)
-                const double lim1 = round32(1.0 - std::clamp(round32(cr * 4.0), -1.0, 1.0));
-                // DM(-12, I1), both lanes: 0 until the first key on binds I1
-                const std::uint32_t word = bound_ ? width_ : 0u;
-                const double w = round32(2.0 * round32(toFloat31(word) - 0.5));
-                const double wcr = std::clamp(w, -lim1, lim1);
-                const double wc = adr_detail::storeF32(wcr);                          // DM(-4, I4)
-                const double a1 = adr_detail::storeF32(round32(round32(wcr * 0.5) + 0.5));  // DM(2, I4)
-                const double k1 = adr_detail::storeF32(std::max(newton(c, 0.5), 2.0));    // DM(14, I4)
-                const double r = adr_detail::storeF32(newton(round32(1.0 - std::fabs(wcr)),
-                                                             round32(1.0 - std::fabs(w))));  // DM(16, I4)
-                const double g1 = gain(c, 0x3EB0F34Du, 0x3DEBEF11u, 0x408AE2EAu);      // DM(-10, I4)
-                const double lim2 = round32(1.0 - std::clamp(round32(fi * 4.0), -1.0, 1.0));
-                const double a2 = adr_detail::storeF32(round32(round32(-lim2 * 0.5) + 0.5));  // DM(-2, I4)
-                const double k2 = adr_detail::storeF32(std::max(newton(fi, 0.5), 2.0));   // DM(12, I4)
-                const double g2 = gain(fi, 0x3EB0F34Du, 0x3DEBEF11u, 0x408AE2EAu);     // DM(-12, I4)
-                gk[l] = round32(round32(round32(g2 * double(rec_.out[l])) * g1) * r);
-                const std::uint32_t m = std::uint32_t(std::int64_t(std::nearbyint(std::ldexp(v, 25))));  // FIX BY 25
-                for (int o = 0; o < 2; ++o) {
-                    const std::uint32_t ph = phase_[o][l], inc = inc_[o][l];
-                    const std::uint32_t p[4] = {ph + inc, ph + 2 * inc, ph + 3 * inc, ph + 4 * inc};
-                    phase_[o][l] = p[3];
-                    for (int j = 0; j < 4; ++j) {
-                        const std::uint32_t q = (std::uint32_t((std::uint64_t(p[j]) * m) >> 32) << 7) + word;
-                        const double t0 = store(softPulse(q, a1, k1));                     // DM(-32..-26, I4)
-                        const double wnd = round32(round32(softPulse(p[j], a2, k2) * 0.5) + 0.5);
-                        const double x = round32(round32(wnd * round32(t0 - 1.0)) + 1.0);
-                        s[l][o][j] = round32(x + wc);
-                    }
-                }
-            }
-            mix(s, [&](int l, float b) { return round32(double(b) * gk[l]); }, true);
-            dcBlock();
-            return out_;
-        }
-        if (routine_ == Routine::SyncSaw) {
-            double g[2];
-            for (int l = 0; l < 2; ++l) {
-                for (int o = 0; o < 2; ++o)
-                    inc_[o][l] = fix31(round32(double(pitchIncrement) * double(rec_.ratio[o][l])));
-                const double v = adr_detail::storeF32(squeezeFactor(mod_[l][0]));   // DM(-24, I4)
-                g[l] = gain(round32(double(pitchIncrement) * v), 0x3EB0F34Du, 0x3DEBEF11u, 0x408AE2EAu);  // DM(-12, I4)
-                const std::int32_t n = std::int32_t(std::trunc(v));                   // TRUNC
-                const double fr = adr_detail::storeF32(round32(v - double(n)));       // DM(0, I4)
-                const std::int32_t lim = std::int32_t(std::uint32_t(n) << 25);        // DM(-16, I4)
-                const std::uint32_t m = std::uint32_t(std::int64_t(std::nearbyint(std::ldexp(v, 25))));  // DM(-18, I4)
-                const double inv = newton(v, 1.0), halfInc = newton(double(pitchIncrement), 0.5);
-                const double hInc = adr_detail::storeF32(halfInc);                    // DM(12, I4)
-                const double h = adr_detail::storeF32(round32(inv * halfInc));        // DM(14, I4)
-                const std::uint32_t off = fix31(-inv);                                // DM(-14, I4)
-                const auto uuf = [&](std::uint32_t p) { return std::uint32_t((std::uint64_t(p) * m) >> 32); };
-                const auto corr = [&](std::uint32_t q, double hh) {
-                    const double x = std::min(1.0, std::fabs(round32(toFloat31(q) * hh)));
-                    const double a = round32(1.0 - x);
-                    return round32(a * a);
-                };
-                for (int o = 0; o < 2; ++o) {
-                    const std::uint32_t ph = phase_[o][l], inc = inc_[o][l];
-                    const std::uint32_t p[4] = {ph + inc, ph + 2 * inc, ph + 3 * inc, ph + 4 * inc};
-                    phase_[o][l] = p[3];
-                    for (int j = 0; j < 4; ++j) {
-                        const std::int32_t r = std::clamp(std::int32_t(uuf(p[j] + off)), -lim, lim);  // CLIP
-                        const double k = corr((std::uint32_t(r) << 7) ^ 0x80000000u, h);
-                        const double u = toFloat31((uuf(p[j]) << 7) ^ 0x80000000u);
-                        const double s1 = store(round32(u - std::copysign(k, u)));     // DM(-32..-26, I4)
-                        const double x = toFloat31(p[j]);
-                        const double w = round32(std::copysign(corr(p[j], hInc), x) * -fr);
-                        s[l][o][j] = round32(w - s1);
-                    }
-                }
-            }
-            mix(s, [&](int l, float b) { return round32(double(b) * round32(-g[l] * double(rec_.out[l]))); }, true);
-            return out_;
-        }
-        if (routine_ == Routine::WindowedTriangle) {
-            double g[2];
-            for (int l = 0; l < 2; ++l) {
-                for (int o = 0; o < 2; ++o)
-                    inc_[o][l] = fix31(round32(double(pitchIncrement) * double(rec_.ratio[o][l])));
-                const double v = adr_detail::storeF32(squeezeFactor(mod_[l][0]));  // DM(-24, I4)
-                const double cr = round32(squeezeFactor(mod_[l][0]) * double(pitchIncrement));
-                const double c0 = adr_detail::storeF32(cr);                          // DM(-6, I4)
-                g[l] = gain(cr, 0x3EB0F34Du, 0x3DEBEF11u, 0x408AE2EAu);              // DM(-22, I4)
-                const double half = adr_detail::storeF32(newton(c0, 0.5));           // DM(-10, I4)
-                const std::uint32_t m = std::uint32_t(std::int64_t(std::nearbyint(std::ldexp(v, 25))));  // FIX BY 25
-                for (int o = 0; o < 2; ++o) {
-                    const std::uint32_t ph = phase_[o][l], inc = inc_[o][l];
-                    const std::uint32_t p[4] = {ph + inc, ph + 2 * inc, ph + 3 * inc, ph + 4 * inc};
-                    std::uint32_t sp[4], hp[4];
-                    for (int j = 0; j < 4; ++j) sp[j] = ssfr(p[j], m) << 6, hp[j] = sp[j] - 0x80000000u;
-                    double c = c0, first[4], second[4], s2[4];
-                    parabola(sp, half, c, first);
-                    parabola(hp, half, c, second);
-                    phase_[o][l] = p[3];
-                    sineCore(p, s2);
-                    for (int j = 0; j < 4; ++j) {
-                        const double tri = store(round32(double(store(first[j])) - second[j]));  // DM(-32..-26, I4)
-                        s[l][o][j] = round32(round32(round32(-0.5 * s2[j]) + 0.5) * tri);
-                    }
-                }
-            }
-            mix(s, [&](int l, float b) { return round32(double(b) * round32(g[l] * double(rec_.out[l]))); }, true);
-            dcBlock();
-            return out_;
-        }
-        if (routine_ == Routine::WindowedSine) {
-            double g[2];
-            for (int l = 0; l < 2; ++l) {
-                for (int o = 0; o < 2; ++o)
-                    inc_[o][l] = fix31(round32(double(pitchIncrement) * double(rec_.ratio[o][l])));
-                const double vr = squeezeFactor(mod_[l][0]);
-                const double v = adr_detail::storeF32(vr);  // DM(-24, I4)
-                // the bias s / d
-                const std::uint32_t q = (std::uint32_t(std::int64_t(std::nearbyint(std::ldexp(vr, 26)))) << 5) + 0x40000000u;
-                const std::uint32_t qs[4] = {q, q, q, q};
-                double sv[4];
-                sineCore(qs, sv);
-                double sn = sv[0];
-                double d = round32(round32(round32(round32(1.0 - round32(vr * vr)) * vr) *
-                                           double(std::bit_cast<float>(0x40490FDBu))) * 2.0);
-                if (d == 0.0) sn = 1.0, d = 4.0;  // IF EQ
-                const double bias = adr_detail::storeF32(newton(d, sn));  // DM(-12, I4)
-                g[l] = gain(round32(toFloat31(inc_[0][l]) * v), 0x3EB0F34Du, 0x3DEBEF11u, 0x408AE2EAu);  // DM(-22, I4)
-                for (int o = 0; o < 2; ++o) {
-                    const std::uint32_t ph = phase_[o][l], inc = inc_[o][l];
-                    const std::uint32_t p[4] = {ph + inc, ph + 2 * inc, ph + 3 * inc, ph + 4 * inc};
-                    std::uint32_t sq[4];
-                    for (int j = 0; j < 4; ++j) {
-                        const double x = round32(double(std::int32_t(p[j])) * 0x1p-37 * v);
-                        sq[j] = std::uint32_t(std::int64_t(std::nearbyint(std::ldexp(x, 31)))) << 6;
-                    }
-                    double s1[4], s2[4];
-                    sineCore(sq, s1);  // stored, DM(-32..-26, I4)
-                    phase_[o][l] = p[3];
-                    sineCore(p, s2);
-                    for (int j = 0; j < 4; ++j)
-                        s[l][o][j] = round32(round32(round32(round32(-0.5 * s2[j]) + 0.5) * double(store(s1[j]))) + bias);
-                }
-            }
-            mix(s, [&](int l, float b) { return round32(double(b) * round32(g[l] * double(rec_.out[l]))); }, true);
-            return out_;
-        }
-        if (routine_ == Routine::SqueezedSine) {
-            double g[2];
-            for (int l = 0; l < 2; ++l) {
-                for (int o = 0; o < 2; ++o)
-                    inc_[o][l] = fix31(round32(double(pitchIncrement) * double(rec_.ratio[o][l])));
-                const double f4 = toFloat31(inc_[0][l]);
-                g[l] = gain(f4, 0x3F30F34Bu, 0x3E6BEF0Fu, 0x400AE2EBu);  // DM(-22, I4)
-                const double c = double(mod_[l][0]);
-                const double big = adr_detail::storeF32(round32(round32(round32(c * c) * 15.0) + 1.0));  // DM(-4, I4)
-                const double kr = std::min(std::max(newton(f4, double(std::bit_cast<float>(0x3E3A2E7Fu))), 1.0), big);
-                const double k = adr_detail::storeF32(kr);                                           // DM(20, I4)
-                const double bias = round32(1.0 - double(adr_detail::storeF32(newton(kr, 1.0))));  // DM(12, I4)
-                for (int o = 0; o < 2; ++o) {
-                    const std::uint32_t ph = phase_[o][l], inc = inc_[o][l];
-                    const std::uint32_t p[4] = {ph + inc, ph + 2 * inc, ph + 3 * inc, ph + 4 * inc};
-                    phase_[o][l] = p[3];
-                    std::uint32_t q[4];
-                    for (int j = 0; j < 4; ++j) {
-                        const double x = std::clamp(round32(toFloat31(p[j]) * k), -1.0, 1.0);
-                        q[j] = std::uint32_t(std::int64_t(std::nearbyint(std::ldexp(x, 30)))) << 1;  // FIX BY 30, ASHIFT 1
-                    }
-                    sineCore(q, s[l][o]);
-                    for (int j = 0; j < 4; ++j) s[l][o][j] = round32(s[l][o][j] - bias);
-                }
-            }
-            mix(s, [&](int l, float b) { return round32(double(b) * round32(-g[l] * double(rec_.out[l]))); });
-            return out_;
-        }
-        if (routine_ == Routine::ShapedPulse) {
-            const double scale = double(std::bit_cast<float>(0x3F333333u));  // R6 = 0.7
-            for (int l = 0; l < 2; ++l) {
-                for (int o = 0; o < 2; ++o)
-                    inc_[o][l] = fix31(round32(double(pitchIncrement) * double(rec_.ratio[o][l])));
-                const double lim = round32(1.0 - std::clamp(round32(toFloat31(inc_[0][l]) * 5.5), -1.0, 1.0));
-                const double x = std::clamp(round32(std::clamp(double(mod_[l][0]), -lim, lim) + double(mod_[l][1])), -1.0, 1.0);
-                const double t = std::nearbyint(std::ldexp(x, 30));  // FIX BY 30
-                const std::uint32_t w = std::uint32_t(std::int64_t(t)) * 2u - 0x80000000u;
-                for (int o = 0; o < 2; ++o) phase_[o][l] = pulse(inc_[o][l], phase_[o][l], w, s[l][o], scale);
-            }
-            mix(s, [&](int l, float b) { return round32(double(b) * -double(rec_.out[l])); });
-            return out_;
-        }
-        if (routine_ == Routine::SawPair) {
-            for (int l = 0; l < 2; ++l) {
-                for (int o = 0; o < 2; ++o)
-                    inc_[o][l] = fix31(round32(double(pitchIncrement) * double(rec_.ratio[o][l])));
-                const double t = std::nearbyint(std::ldexp(-double(mod_[l][0]), 30));  // FIX BY 30
-                const std::uint32_t off = std::uint32_t(std::int64_t(t)) * 2u;          // R1 + R1
-                for (int o = 0; o < 2; ++o) {
-                    double first[4];
-                    core(inc_[o][l], phase_[o][l], first, 0.5);
-                    phase_[o][l] = core(inc_[o][l], phase_[o][l], s[l][o], 0.5, off);
-                    for (int k = 0; k < 4; ++k) s[l][o][k] = round32(s[l][o][k] + double(store(first[k])));
-                }
-            }
-            mix(s, [&](int l, float b) { return round32(double(b) * rec_.out[l]); });
-            return out_;
-        }
-        for (int l = 0; l < 2; ++l)
-            for (int o = 0; o < 2; ++o) {
-                const std::uint32_t inc = fix31(round32(double(pitchIncrement) * double(rec_.ratio[o][l])));
-                inc_[o][l] = inc;
-                phase_[o][l] = routine_ == Routine::Saw    ? core(inc, phase_[o][l], s[l][o])
-                               : routine_ == Routine::Sine ? sine(inc, phase_[o][l], s[l][o])
-                               : routine_ == Routine::Pulse ? pulse(inc, phase_[o][l], bound_ ? 2 * width_ : 0, s[l][o])
-                                                           : triangle(inc, phase_[o][l], pitchIncrement, s[l][o]);
-            }
-        const double g = routine_ == Routine::Sine       ? sineGain(pitchIncrement)
-                         : routine_ == Routine::Triangle ? sawGain(pitchIncrement)
-                                                         : 1.0;
-        const bool plain = routine_ == Routine::Saw || routine_ == Routine::Pulse;
-        mix(s, [&](int l, float b) {
-            return plain ? round32(double(b) * rec_.out[l]) : round32(double(b) * round32(g * rec_.out[l]));
-        });
         return out_;
     }
 
@@ -1151,6 +882,76 @@ public:
     std::uint32_t fmPhase(int s, int lane) const { return fmPhase_[s][lane]; }
 
 private:
+    // The increments of both oscillators, FIX(pitch * ratio BY 31), into inc_ and returned, [2 o + l].
+    __m128i increments(float pitchIncrement) {
+        const __m256d ratios = _mm256_setr_pd(rec_.ratio[0][0], rec_.ratio[0][1], rec_.ratio[1][0], rec_.ratio[1][1]);
+        const __m128i incs = lanes::fix31(lanes::mul(lanes::set1(pitchIncrement), ratios));
+        _mm_storeu_si128(reinterpret_cast<__m128i*>(inc_), incs);
+        return incs;
+    }
+    // A lane of a routine of two oscillators: the gain of its output words, and its samples at the
+    // four phases of an oscillator from the increment and those phases.
+    template <typename Samples4>
+    struct Lane {
+        double gain;
+        Samples4 samples;
+    };
+    template <typename Samples4>
+    static Lane<Samples4> lane(double gain, Samples4 samples) { return {gain, samples}; }
+    // What a lane's words are computed from: its first increment, controls and output level, compared
+    // bit for bit.
+    struct LaneIn {
+        std::uint32_t inc;
+        float m1, m2, out;
+        bool same(const LaneIn& o) const {
+            using Words = std::array<std::uint32_t, 4>;
+            return std::bit_cast<Words>(*this) == std::bit_cast<Words>(o);
+        }
+    };
+    static constexpr bool kCleared = true;
+    // The end of every routine of two oscillators on the phases DM(0xC23AB + 2o + l): `words` gives a
+    // lane's Lane, asked once where both lanes' inputs are the same. The
+    // samples, the mix (a, b stored, then b times the lane's gain), the phases' step. `kCleared`: the
+    // routine adds the direct term to the cleared output word first (0x121E16; a -0 becomes +0).
+    template <typename Words>
+    void play(Words words, bool cleared = false) {
+        const LaneIn in[2] = {{inc_[0][0], mod_[0][0], mod_[0][1], rec_.out[0]}, {inc_[0][1], mod_[1][0], mod_[1][1], rec_.out[1]}};
+        const auto own = words(in[0]);
+        const auto other = in[1].same(in[0]) ? own : words(in[1]);
+        const decltype(own)* const at[2] = {&own, &other};
+        // A sample not heard only adds +-0, which moves no word but a 0's sign: it is left at +0, and
+        // computed after all where a mixed word is 0 and was not cleared. At an increment of 0 or below
+        // (or past the FIX) a sample may be a NaN, which its weight of 0 would not stop.
+        bool all = false;
+        for (const auto& o : inc_)
+            for (std::uint32_t inc : o) all = all || std::int32_t(inc) <= 0;
+        for (;;) {
+            __m256d s[2][2];   // [lane][oscillator]
+            bool left = false;
+            for (int l = 0; l < 2; ++l)
+                for (int o = 0; o < 2; ++o) {
+                    const bool on = all || heard(o, l);
+                    left = left || !on;
+                    s[l][o] = on ? at[l]->samples(inc_[o][l], lanes::phases(phase_[o][l], inc_[o][l])) : _mm256_setzero_pd();
+                }
+            int zeros = 0;
+            for (int l = 0; l < 2; ++l) {
+                const int m = 1 - l;
+                __m256d direct = lanes::mul(s[l][0], rec_.direct[0][l]);
+                if (cleared) direct = _mm256_add_pd(direct, _mm256_setzero_pd());
+                const __m256d a = lanes::stored(lanes::add(lanes::mul(s[m][0], rec_.cross[0][m]), direct));
+                const __m256d b = lanes::stored(lanes::add(lanes::add(lanes::mul(s[l][1], rec_.direct[1][l]), a), lanes::mul(s[m][1], rec_.cross[1][m])));
+                zeros |= _mm256_movemask_pd(_mm256_cmp_pd(b, _mm256_setzero_pd(), _CMP_EQ_OQ));
+                lanes::store(out_[l].data(), lanes::mul(b, at[l]->gain));
+            }
+            if (!left || cleared || zeros == 0) break;
+            all = true;
+        }
+        for (int o = 0; o < 2; ++o)
+            for (int l = 0; l < 2; ++l) phase_[o][l] += 4 * inc_[o][l];
+    }
+    // Whether the record's mix takes lane l of oscillator o at all.
+    bool heard(int o, int l) const { return rec_.direct[o][l] != 0.0f || rec_.cross[o][l] != 0.0f; }
     // 0x123B22..0x123DF7 (Fm: A into B, C into D, B + D) and 0x123DF8..0x12406E (FmChain: A into B
     // into D), SIMD, in their order of operations (ticket 96).
     const Samples& stepFm(float pitchIncrement) {
@@ -1159,17 +960,15 @@ private:
         // I1's words, broadcast to both lanes; 0 until the first key on binds I1.
         const auto word = [&](std::uint32_t a) { return bound_ ? double(fm_[a - 0xC1D35u]) : 0.0; };
         const auto row = [&](int r, int i) { return bound_ ? double(fmRow_[std::size_t(129 * r + i)]) : 0.0; };
-        double incF[2][2];  // DM(-16, I4), DM(-14, I4): FLOAT(osc o's increment) BY -31
-        for (int o = 0; o < 2; ++o)
-            for (int l = 0; l < 2; ++l) {
-                inc_[o][l] = fix31(round32(double(pitchIncrement) * double(rec_.ratio[o][l])));  // DM(-27, I2), DM(-25, I2)
-                incF[o][l] = round32(toFloat31(inc_[o][l]));
-            }
+        // [2 o + l]: FLOAT(osc o's increment) BY -31, DM(-16, I4), DM(-14, I4); exact, 32 bits
+        const __m256d incFs = lanes::toFloat31(increments(pitchIncrement));
+        alignas(32) double incF[4];
+        _mm256_store_pd(incF, incFs);
         // The rows at lane 0's key (FEXT 25:7, SE), each lane's fraction (FDEP 6:25, FLOAT BY -31).
         const int at = 64 + (sum_[0] >> 25);
         double frac[2];
         for (int l = 0; l < 2; ++l)
-            frac[l] = round32(double((std::uint32_t(sum_[l]) & 0x1FFFFFFu) << 6) * 0x1p-31);
+            frac[l] = double((std::uint32_t(sum_[l]) & 0x1FFFFFFu) << 6) * 0x1p-31;   // exact
         const auto lerp = [&](double a, double b, double f) { return round32(a + round32(round32(b - a) * f)); };
         const double a = lerp(row(0, at), row(0, at + 1), frac[0]);  // PEx
         const double b = store(lerp(row(1, at), row(1, at + 1), frac[1]));  // PEy, DM(-24, I4)
@@ -1177,7 +976,7 @@ private:
         const double c[2] = {store(lerp(row(2, at), row(2, at + 1), frac[0])),
                              store(chain ? lerp(row(2, at + 1), row(2, at), frac[1]) : lerp(row(2, at), row(2, at + 1), frac[0]))};
         // The anti-alias fade of an operator at word w's ratio times lane l's increment (0x120B1D's).
-        const auto fade = [&](std::uint32_t w, int l) { return gainRegister(round32(word(w) * incF[0][l]), 0x3F30F34Bu, 0x3E6BEF0Fu, 0x400AE2EBu); };
+        const auto fade = [&](std::uint32_t w, int l) { return sineGainRegister(round32(word(w) * incF[l])); };
         // Words: 0 rA, 1 rC, 2 rB, 3 rD (ratios), 4, 5 index offsets, 6 the chain's B offset, 7, 8
         // slopes, 9 the chain's B slope, 10, 11 out levels (B, D).
         // agB: the second modulator's row 0 times fade, C's in Fm, B's in FmChain.
@@ -1190,6 +989,7 @@ private:
             outD[0] = outD[1] = store(round32(fade(0xC1D38, 1) * word(0xC1D40)));  // DM(12, I4)
         } else {
             for (int l = 0; l < 2; ++l) {
+                if (!heard(0, l) && !heard(1, l)) continue;
                 agA[l] = store(round32(a * fade(0xC1D35, l)));
                 agB[l] = store(round32(a * fade(0xC1D37, l)));
                 outD[l] = store(round32(word(0xC1D40) * store(fade(0xC1D38, l))));  // the fade stored, DM(4, I4)
@@ -1197,58 +997,59 @@ private:
         }
         const std::uint32_t slope2 = chain ? 0xC1D3Eu : 0xC1D3Du, offset2 = chain ? 0xC1D3Bu : 0xC1D3Au;
         const auto clip = [](double x, double y) { return std::clamp(x, -std::fabs(y), std::fabs(y)); };  // CLIP x BY y
+        // A sample not heard is left out of the mix: it would add +-0 to a word that is never -0
+        // (cleared to +0, and a sum is -0 only of two -0), which leaves it. The samples are finite, as
+        // the words, the rows and so the clipped indices are. Every bank 1 wave's record keeps
+        // oscillator 1's lane 0 only.
         double idx[2][2];  // [lane][first, second modulator]
         for (int l = 0; l < 2; ++l) {
+            if (!heard(0, l) && !heard(1, l)) continue;
             const double c2 = round32(double(mod_[l][0]) * double(mod_[l][0]));  // DM(-7, I2) squared
             idx[l][0] = store(clip(round32(round32(round32(word(0xC1D3C) * c2) + word(0xC1D39)) * agA[l]), b));
             idx[l][1] = store(clip(round32(round32(round32(word(slope2) * c2) + word(offset2)) * agB[l]), c[l]));
         }
-        // One operator: four phases p + inc .. p + 4 inc (p + 4 inc kept), plus mod, the sine core.
-        const auto op = [](std::uint32_t& p, std::uint32_t inc, const std::uint32_t* mod, double* s) {
-            std::uint32_t q[4] = {p + inc, p + 2 * inc, p + 3 * inc, p + 4 * inc};
-            p = q[3];
-            if (mod) for (int k = 0; k < 4; ++k) q[k] += mod[k];
-            sineCore(q, s);
+        // The operators' increments, [slot: A, C, B, D][2 o + l].
+        alignas(16) std::uint32_t opInc[4][4] = {};
+        for (int slot = 0; slot < 4; ++slot) {
+            if (chain && slot == 1) continue;   // no C
+            const __m256d ratio = lanes::set1(word(0xC1D35u + std::uint32_t(slot)));
+            // min(cap, x) keeps a NaN x, as std::min(x, cap)
+            const __m128i inc = lanes::fix31(_mm256_min_pd(lanes::word(0x3F7FBE77u), lanes::mul(ratio, incFs)));
+            _mm_store_si128(reinterpret_cast<__m128i*>(opInc[slot]), inc);
+        }
+        const auto modulation = [](__m256d s, double index) {  // FIX BY 26, ASHIFT 5
+            return _mm_slli_epi32(lanes::fix(lanes::mul(s, lanes::set1(index)), 0x1p26), 5);
         };
-        const auto modulation = [](const double* s, double index, std::uint32_t* m) {  // FIX BY 26, ASHIFT 5
-            for (int k = 0; k < 4; ++k) m[k] = fx::sharc::fixBy(round32(s[k] * index), 26) << 5;
-        };
-        double acc[2][4] = {};  // DM(-15..-9, I2), cleared
+        __m256d acc[2] = {_mm256_setzero_pd(), _mm256_setzero_pd()};  // DM(-15..-9, I2), cleared
         for (int o = 0; o < 2; ++o) {
-            double smp[2][4];
+            if (!heard(o, 0) && !heard(o, 1)) continue;
+            __m256d smp[2];
             for (int l = 0; l < 2; ++l) {
-                const auto opInc = [&](std::uint32_t w) {
-                    return fix31(std::min(round32(word(w) * incF[o][l]), double(std::bit_cast<float>(0x3F7FBE77u))));
+                if (!heard(o, l)) continue;
+                const auto op = [&](int slot, __m128i mod) {
+                    return lanes::sineCore(_mm_add_epi32(lanes::phases(fmPhase_[4 * o + slot][l], opInc[slot][2 * o + l]), mod));
                 };
-                const auto phase = [&](int slot) -> std::uint32_t& { return fmPhase_[4 * o + slot][l]; };
-                double sA[4], sB[4], sC[4], sD[4];
-                std::uint32_t m[4];
-                op(phase(0), opInc(0xC1D35), nullptr, sA);
-                modulation(sA, idx[l][0], m);
-                op(phase(2), opInc(0xC1D37), m, sB);
+                const __m256d sB = op(2, modulation(op(0, _mm_setzero_si128()), idx[l][0]));
                 if (chain) {
-                    modulation(sB, idx[l][1], m);
-                    op(phase(3), opInc(0xC1D38), m, sD);
-                    for (int k = 0; k < 4; ++k) smp[l][k] = round32(sD[k] * outD[l]);
+                    smp[l] = lanes::mul(op(3, modulation(sB, idx[l][1])), lanes::set1(outD[l]));
                 } else {
-                    double vB[4];
-                    for (int k = 0; k < 4; ++k) vB[k] = store(round32(sB[k] * outB));  // DM(-32..-26, I4)
-                    op(phase(1), opInc(0xC1D36), nullptr, sC);
-                    modulation(sC, idx[l][1], m);
-                    op(phase(3), opInc(0xC1D38), m, sD);
-                    for (int k = 0; k < 4; ++k) smp[l][k] = round32(round32(sD[k] * outD[l]) + vB[k]);
+                    const __m256d vB = lanes::stored(lanes::mul(sB, lanes::set1(outB)));  // DM(-32..-26, I4)
+                    const __m256d sC = op(1, _mm_setzero_si128());
+                    smp[l] = lanes::add(lanes::mul(op(3, modulation(sC, idx[l][1])), lanes::set1(outD[l])), vB);
                 }
             }
             // The mix of oscillator o: (own * direct + acc) + other * cross, stored.
             for (int l = 0; l < 2; ++l) {
                 const int mm = 1 - l;
-                for (int k = 0; k < 4; ++k)
-                    acc[l][k] = store(round32(round32(round32(smp[l][k] * double(rec_.direct[o][l])) + acc[l][k]) +
-                                              round32(smp[mm][k] * double(rec_.cross[o][mm]))));
+                if (heard(o, l)) acc[l] = lanes::add(lanes::mul(smp[l], lanes::set1(rec_.direct[o][l])), acc[l]);
+                if (heard(o, mm)) acc[l] = lanes::add(acc[l], lanes::mul(smp[mm], lanes::set1(rec_.cross[o][mm])));
+                acc[l] = lanes::stored(acc[l]);
             }
         }
-        for (int l = 0; l < 2; ++l)
-            for (int k = 0; k < 4; ++k) out_[l][k] = store(round32(acc[l][k] * double(rec_.out[l])));
+        for (int o = 0; o < 2; ++o)   // every phase runs on, heard or not
+            for (int slot = 0; slot < 4; ++slot)
+                for (int l = 0; l < 2; ++l) fmPhase_[4 * o + slot][l] += 4 * opInc[slot][2 * o + l];
+        for (int l = 0; l < 2; ++l) lanes::store(out_[l].data(), lanes::mul(acc[l], lanes::set1(rec_.out[l])));
         return out_;
     }
 
@@ -1256,8 +1057,7 @@ private:
     const Samples& stepWaveTable(float pitchIncrement) {
         using adr_detail::round32;
         const float p = std::clamp(pitchIncrement, -0.5f, 0.5f);  // CLIP F4 BY 0.5, DM(-29, I2)
-        for (int o = 0; o < 2; ++o)
-            for (int l = 0; l < 2; ++l) inc_[o][l] = fix31(round32(double(p) * double(rec_.ratio[o][l])));
+        increments(p);
         const double g = sawGain(p);  // DM(-30, I4)
         const Entry entry = tableEntry(p);
         for (int o = 0; o < 2; ++o)
@@ -1335,42 +1135,32 @@ private:
         std::int64_t acc = 0;  // MRF (SSF): 2 s c
         for (int k = 0; k < 8; ++k) acc += 2 * sample(i + k) * (*interp_)[ph + 512 * k];
         const std::int32_t r = std::int32_t(std::uint32_t(std::uint64_t(acc >> 32)));
-        return store(std::ldexp(double(r), -14));  // FLOAT R0 BY -14
+        return store(double(r) * 0x1p-14);  // FLOAT R0 BY -14
     }
     // The table routines' mix of their half-rate samples: direct plus the other lane's cross, each
     // oscillator in turn; times out and the gain g, each stored twice (k = 0, 1 and k = 2, 3); then
     // the half-band filter in place.
     const Samples& tableMix(int oscillators, double g) {
-        using adr_detail::round32;
-        for (int l = 0; l < 2; ++l) {
-            const int other = 1 - l;
-            double acc[2] = {0.0, 0.0};  // F12, F13
-            for (int o = 0; o < oscillators; ++o)
-                for (int h = 0; h < 2; ++h) {
-                    acc[h] = round32(acc[h] + round32(double(half_[o][h][l]) * double(rec_.direct[o][l])));
-                    acc[h] = round32(acc[h] + round32(double(half_[o][h][other]) * double(rec_.cross[o][other])));
-                }
-            for (int h = 0; h < 2; ++h) {
-                const float y = store(round32(round32(acc[h] * double(rec_.out[l])) * g));
-                out_[l][2 * h] = out_[l][2 * h + 1] = y;  // DM(-15, I2) and DM(-13, I2); DM(-11), DM(-9)
-            }
+        const auto twice = [](const float (&w)[2]) { return _mm256_setr_pd(w[0], w[1], w[0], w[1]); };
+        __m256d acc = _mm256_setzero_pd();  // F12, F13 of both lanes: [2 h + l]
+        for (int o = 0; o < oscillators; ++o) {
+            const auto& h = half_[o];
+            const __m256d x = _mm256_setr_pd(h[0][0], h[0][1], h[1][0], h[1][1]);
+            acc = lanes::add(acc, lanes::mul(x, twice(rec_.direct[o])));
+            acc = lanes::add(acc, _mm256_permute_pd(lanes::mul(x, twice(rec_.cross[o])), 0b0101));  // the other lane's
         }
+        alignas(16) float y[4];
+        lanes::store(y, lanes::mul(lanes::mul(acc, twice(rec_.out)), g));
+        for (int l = 0; l < 2; ++l)
+            for (int k = 0; k < 4; ++k) out_[l][k] = y[(k & 2) + l];  // DM(-15, I2) and DM(-13, I2); DM(-11), DM(-9)
         halfBand_.run(out_);
         return out_;
     }
     // FIX F BY 31 on the register: round to nearest even, all ones out of range.
     static std::uint32_t fix31(double x) {
-        const double r = std::nearbyint(std::ldexp(x, 31));
+        const double r = std::nearbyint(x * 0x1p31);
         if (!(r >= -2147483648.0 && r < 2147483648.0)) return 0xFFFFFFFFu;
         return std::uint32_t(std::int64_t(r));
-    }
-    // 0x122515's, 0x123277's, 0x123535's and 0x1238A2's soft pulse: sign(d) (1 - (1 - min(1, |d k|))^2), d = |FLOAT q| - a.
-    static double softPulse(std::uint32_t q, double a, double k) {
-        using adr_detail::round32;
-        const double d = round32(std::fabs(toFloat31(q)) - a);
-        const double e = round32(1.0 - std::min(1.0, std::fabs(round32(d * k))));  // CLIP 1 BY d k
-        const double sg = std::copysign(1.0, d);
-        return round32(sg - std::copysign(round32(e * e), sg));
     }
     // 0x121F96's, 0x122515's, 0x120BF8's, 0x121CD0's and 0x121B47's one-pole DC blocker, on the stored samples.
     void dcBlock() {
@@ -1390,78 +1180,60 @@ private:
     // 0x121CD0's and 0x121AEF's mix of one source per lane, in place on the output words: the
     // other lane's sample times DM(-14 + m, rec) plus this lane's times DM(-16 + l, rec), times out.
     void sourceMix() {
-        using adr_detail::round32;
-        const Samples x = out_;
+        const __m256d x[2] = {_mm256_cvtps_pd(_mm_loadu_ps(out_[0].data())), _mm256_cvtps_pd(_mm_loadu_ps(out_[1].data()))};
         for (int l = 0; l < 2; ++l) {
             const int m = 1 - l;
-            for (int k = 0; k < 4; ++k)
-                out_[l][k] = store(round32(round32(round32(double(x[m][k]) * rec_.cross[0][m]) +
-                                           round32(double(x[l][k]) * rec_.direct[0][l])) * rec_.out[l]));
+            const __m256d sum = lanes::add(lanes::mul(x[m], rec_.cross[0][m]), lanes::mul(x[l], rec_.direct[0][l]));
+            lanes::store(out_[l].data(), lanes::mul(sum, rec_.out[l]));
         }
-    }
-    // 0x12176B's and 0x121884's saw on four phase words: copysign((1 - min(1, |p h|))^2, u) - u,
-    // u = p xor 2^31 as a fraction; the new phase.
-    // The stacked routines' four phase steps: p + inc, p + 2 inc, then each + 2 inc.
-    static void phaseSteps(std::uint32_t inc, std::uint32_t phase, std::uint32_t (&p)[4]) {
-        p[0] = phase + inc, p[1] = phase + 2 * inc, p[2] = p[0] + 2 * inc, p[3] = p[1] + 2 * inc;
-    }
-    static std::uint32_t risingSaw(std::uint32_t inc, std::uint32_t phase, double half, double* out) {
-        using adr_detail::round32;
-        std::uint32_t p[4];
-        phaseSteps(inc, phase, p);
-        for (int k = 0; k < 4; ++k) {
-            const double u = toFloat31(p[k] ^ 0x80000000u);
-            // CLIP 1 BY: std::min(t, 1.0) keeps a NaN t, as the processor does
-            const double e = round32(1.0 - std::min(std::fabs(round32(toFloat31(p[k]) * half)), 1.0));
-            out[k] = round32(std::copysign(round32(e * e), u) - u);
-        }
-        return p[3];
-    }
-    // 0x1219B4's sample: each phase step softPulse(p, 0.5, half). Its CLIP drops a NaN where the
-    // processor keeps one; no golden tells them apart (the output is all ones before the first key
-    // on either way).
-    static std::uint32_t softSquare(std::uint32_t inc, std::uint32_t phase, double half, double* out) {
-        std::uint32_t p[4];
-        phaseSteps(inc, phase, p);
-        for (int k = 0; k < 4; ++k) out[k] = softPulse(p[k], 0.5, half);
-        return p[3];
     }
     // The stacked routines' (0x12176B, 0x121884, 0x1219B4) mix of oscillator o into the cleared
     // output words: this lane's sample times g DM(0xC1D9A + 4o + l), plus the other lane's times
     // g DM(0xC1D9C + 4o + other), g this lane's (1 where the routine has none), the sum added to
     // the word and stored. sum: the sums as the register holds them (0x121884 and 0x1219B4
     // multiply their last sums without reloading the words).
-    void accumulate(double (&acc)[2][4], double (&sum)[2][4], const double (&smp)[2][4], int o,
-                    const double (&g)[2]) {
+    void accumulate(__m256d (&sum)[2], const __m256d (&smp)[2], int o, const double (&g)[2]) const {
         using adr_detail::round32;
         for (int l = 0; l < 2; ++l) {
             const int m = 1 - l;
             const double wd = round32(g[l] * double(rec_.direct[o][l])), wc = round32(g[l] * double(rec_.cross[o][m]));
-            for (int k = 0; k < 4; ++k) {
-                sum[l][k] = round32(round32(round32(smp[l][k] * wd) + round32(smp[m][k] * wc)) + acc[l][k]);
-                acc[l][k] = store(sum[l][k]);
-            }
+            sum[l] = lanes::add(lanes::add(lanes::mul(smp[l], wd), lanes::mul(smp[m], wc)), lanes::stored(sum[l]));
         }
     }
     static constexpr std::uint32_t kNoiseMul = 0x0BB38435u, kNoiseAdd = 0x3619636Bu;  // DM(0xC2BC2..0xC2BC3)
     static double toFloat31(std::uint32_t w) { return double(std::int32_t(w)) * 0x1p-31; }  // FLOAT R BY -31
 
-    // The mix of every routine: a, b stored, then the routine's output gain on b. cleared: 0x121E16
-    // adds the direct term to the cleared output word first (a -0 becomes +0).
-    template <typename Out>
-    void mix(const double (&s)[2][2][4], Out out, bool cleared = false) {
+    // Pieces of the routines above, on the four phases of a pass.
+    // (b^3) k, b from lanes::fromWrap: the corner's correction (0x120BF8, 0x120D87, 0x123036).
+    static __m256d cubicBump(__m256d b, double k) { return lanes::mul(lanes::mul(lanes::mul(b, b), b), k); }
+    // That w ahead of the phases p.
+    static __m256d bumpAt(__m128i p, std::uint32_t w, double h, double k) { return cubicBump(lanes::nearWrap(lanes::plus(p, w), h), k); }
+    // 0x120FB5's and 0x121105's core on the phases, stored, minus the core w ahead.
+    static __m256d parabolaPair(__m128i p, std::uint32_t w, double half, double c1, double c2) {
+        return lanes::sub(lanes::stored(lanes::parabola(p, half, c1)), lanes::parabola(lanes::plus(p, w), half, c2));
+    }
+    // The soft pulse's slope over an increment, at least 2.
+    static double pulseSlope(double f) { return adr_detail::storeF32(std::max(newton(f, 0.5), 2.0)); }
+    // The soft pulse times g, plus c.
+    static __m256d pulseAt(__m128i q, double a, double k, double g, double c) {
+        return lanes::add(lanes::mul(lanes::softPulse(q, a, k), g), c);
+    }
+    // The synced oscillator's phase: p times the FIX BY 25 ratio m.
+    static __m128i slave(__m128i p, std::uint32_t m) { return _mm_slli_epi32(lanes::highWord(p, m), 7); }
+    // FIX x BY n, `scale` = 2^n, in range.
+    static std::uint32_t fixed(double scale, double x) { return std::uint32_t(std::int64_t(std::nearbyint(x * scale))); }
+    // The warped phase of 0x122CE0 and 0x123036: (x + 1) r1, from 1 up (x - 1) r2 (COMP, IF GE); FIX BY 30, << 1.
+    static __m128i warped(__m128i p, double r1, double r2) {
+        const __m256d x = lanes::toFloat31(p);
+        const __m256d lo = lanes::mul(lanes::add(x, 1.0), r1), hi = lanes::mul(lanes::add(x, -1.0), r2);
+        return _mm_slli_epi32(lanes::fix30(_mm256_blendv_pd(lo, hi, _mm256_cmp_pd(lo, lanes::set1(1.0), _CMP_GE_OQ))), 1);
+    }
+    // Those routines' and 0x122E82's warp of a lane: (1 - (1 - c)^2) times a fade over the increment f.
+    static double warp(float c, double f) {
         using adr_detail::round32;
-        for (int l = 0; l < 2; ++l) {
-            const int m = 1 - l;
-            for (int k = 0; k < 4; ++k) {
-                double direct = round32(s[l][0][k] * rec_.direct[0][l]);
-                if (cleared) direct = round32(direct + 0.0);
-                const float a = store(round32(round32(s[m][0][k] * rec_.cross[0][m]) + direct));
-                const float b = store(round32(round32(round32(s[l][1][k] * rec_.direct[1][l]) + a) +
-                                              round32(s[m][1][k] * rec_.cross[1][m])));
-                out_[l][k] = store(out(l, b));
-            }
-        }
+        const double cm = round32(1.0 - double(c));
+        const double e = round32(1.0 - round32(cm * cm));
+        return round32(e * round32(1.0 - std::clamp(round32(f * 5.5), -1.0, 1.0)));
     }
 
     // 0x121105's per-lane words: the cores' c and 0.5 / inc, the phase offset, the output gain.
@@ -1479,11 +1251,23 @@ private:
         r = round32(2.0 - e);
         return round32(r * q);
     }
+    // That on four denominators and numerators.
+    static __m256d newton(__m256d d, __m256d num) {
+        alignas(32) double at[4], seed[4];
+        _mm256_store_pd(at, d);
+        for (int k = 0; k < 4; ++k) seed[k] = double(fx::sharc::recips(adr_detail::storeF32(at[k])));
+        __m256d r = _mm256_load_pd(seed);
+        const __m256d two = lanes::set1(2.0);
+        __m256d e = lanes::mul(r, d), q = lanes::mul(r, num);
+        r = lanes::sub(two, e);
+        e = lanes::mul(r, e), q = lanes::mul(r, q);
+        return lanes::mul(lanes::sub(two, e), q);
+    }
     static Shape shape(std::uint32_t inc, float m1, float m2) {
         using adr_detail::round32;
         const double f4 = toFloat31(inc);
         const double f4s = double(adr_detail::storeF32(f4));  // DM(-6, I4)
-        const double g = gain(f4, 0x3EB0F34Du, 0x3DEBEF11u, 0x408AE2EAu);  // DM(-22, I4)
+        const double g = sawGain(f4);  // DM(-22, I4)
         const double x = std::clamp(round32(double(m1) + double(m2)), -1.0, 1.0);
         const double y = round32(1.0 - std::clamp(round32(f4s * 1.5), -1.0, 1.0));
         const double sh = round32(x * y);
@@ -1491,22 +1275,8 @@ private:
         const double d = round32(1.0 - round32(sh * sh));
         const double half = double(adr_detail::storeF32(newton(f4, 0.5)));  // DM(-10, I4)
         const double inv = double(adr_detail::storeF32(newton(d, 1.0)));   // DM(0, I4)
-        const double t = std::nearbyint(std::ldexp(round32(shs - 1.0), 30));  // FIX BY 30
-        const std::uint32_t offset = std::uint32_t(std::int64_t(t)) << 1;      // ASHIFT BY 1
+        const std::uint32_t offset = fixed(0x1p30, round32(shs - 1.0)) << 1;   // FIX BY 30, ASHIFT BY 1
         return {f4s, half, g, inv, offset};
-    }
-    // 0x121105, one oscillator: the core on the phases, stored, minus the core on them minus off.
-    static std::uint32_t parabolaPair(std::uint32_t inc, std::uint32_t phase, double c, double half,
-                                      std::uint32_t off, double* out) {
-        using adr_detail::round32;
-        const std::uint32_t p0 = phase + inc, p1 = phase + 2 * inc, p2 = p0 + 2 * inc, p3 = p1 + 2 * inc;
-        const std::uint32_t p[4] = {p0, p1, p2, p3};
-        const std::uint32_t h[4] = {p0 - off, p1 - off, p2 - off, p3 - off};
-        double first[4], second[4];
-        parabola(p, half, c, first);
-        parabola(h, half, c, second);
-        for (int k = 0; k < 4; ++k) out[k] = round32(double(store(first[k])) - second[k]);
-        return p3;
     }
     // A store that keeps a 0's sign (past the gain's knee the samples are +-0, 0x80000000 stored).
     // A NaN is the processor's all-ones word (0x12176B before the first key on: 0.5 / 0).
@@ -1515,101 +1285,28 @@ private:
         return x == 0.0 ? float(x) : adr_detail::storeF32(x);
     }
 
-    // 0x12474C: four samples on the phases plus off, the gain times scale (R6); the new phase.
-    static std::uint32_t core(std::uint32_t inc, std::uint32_t phase, double* out, double scale = 1.0,
-                              std::uint32_t off = 0) {
-        using adr_detail::round32;
-        const double f4 = toFloat31(inc);
-        constexpr double kKnee = double(std::bit_cast<float>(0x3EB0F34Du));   // 0.3456
-        constexpr double kHalf = double(std::bit_cast<float>(0x3DEBEF11u));   // 0.1152
-        constexpr double kScale = double(std::bit_cast<float>(0x408AE2EAu));  // 4.3402
-        double f11 = round32(kKnee - f4);
-        f11 = std::clamp(f11, -kHalf, kHalf);
-        f11 = round32(f11 + kHalf);
-        const double g = -round32(scale * round32(f11 * kScale));
-        // 0.5 / inc: RECIPS, then two Newton steps
-        double r = double(fx::sharc::recips(adr_detail::storeF32(f4)));
-        double e = round32(r * f4), q = round32(r * 0.5);
-        r = round32(2.0 - e);
-        e = round32(r * e), q = round32(r * q);
-        r = round32(2.0 - e);
-        const double half = round32(r * q);
-        const std::uint32_t p0 = phase + inc, p1 = phase + 2 * inc, p2 = p0 + 2 * inc, p3 = p1 + 2 * inc;
-        const std::uint32_t p[4] = {p0 + off, p1 + off, p2 + off, p3 + off};
-        for (int k = 0; k < 4; ++k) {
-            const double u = toFloat31(p[k] ^ 0x80000000u);
-            double x = std::min(1.0, std::fabs(round32(toFloat31(p[k]) * half)));
-            x = round32(1.0 - x);
-            x = round32(x * x);
-            out[k] = round32(round32(u - std::copysign(x, u)) * g);
-        }
-        return p3;
-    }
-
-    // A routine's gain from the pitch increment (DM(0xC23A5)), stored at DM(0xC22AE):
-    // (clip(knee - inc, +-half) + half) * scale.
-    static double gain(double increment, std::uint32_t knee, std::uint32_t half, std::uint32_t scale) {
-        return double(adr_detail::storeF32(gainRegister(increment, knee, half, scale)));
-    }
-    // That gain in the register, before its store (the FM routines use it there).
+    // A routine's gain from the pitch increment (DM(0xC23A5)): (clip(knee - inc, +-half) + half) * scale,
+    // in the register; most store it, at DM(0xC22AE).
     static double gainRegister(double increment, std::uint32_t knee, std::uint32_t half, std::uint32_t scale) {
         using adr_detail::round32;
         const double h = double(std::bit_cast<float>(half));
-        double f11 = std::clamp(round32(double(std::bit_cast<float>(knee)) - double(increment)), -h, h);
-        f11 = round32(f11 + h);
-        return round32(f11 * double(std::bit_cast<float>(scale)));
+        const double k = double(std::bit_cast<float>(knee)), sc = double(std::bit_cast<float>(scale));
+        if (increment <= k - h) return round32((h + h) * sc);   // clipped at h, which the rounding does not cross
+        return round32(round32(std::clamp(round32(k - increment), -h, h) + h) * sc);
     }
     // 0x120B1D: 0.6912, 0.2304, 2.1701.
-    static double sineGain(float increment) { return gain(increment, 0x3F30F34Bu, 0x3E6BEF0Fu, 0x400AE2EBu); }
-    // 0x120FB5: the saw core's 0.3456, 0.1152, 4.3402.
-    static double sawGain(float increment) { return gain(increment, 0x3EB0F34Du, 0x3DEBEF11u, 0x408AE2EAu); }
+    static double sineGainRegister(double increment) { return gainRegister(increment, 0x3F30F34Bu, 0x3E6BEF0Fu, 0x400AE2EBu); }
+    static double sineGain(double increment) { return double(adr_detail::storeF32(sineGainRegister(increment))); }
+    // 0x120FB5: the saw core's 0.3456, 0.1152, 4.3402; the register's, then the stored.
+    static double sawGainRegister(double increment) { return gainRegister(increment, 0x3EB0F34Du, 0x3DEBEF11u, 0x408AE2EAu); }
+    static double sawGain(double increment) { return double(adr_detail::storeF32(sawGainRegister(increment))); }
 
-    // 0x124901 on four phases: u^2 - c (1 - x)^3; c is scaled by 4/3 in place.
-    static void parabola(const std::uint32_t* p, double half, double& c, double* out) {
-        using adr_detail::round32;
-        c = round32(c * double(std::bit_cast<float>(0x3FAAAA8Fu)));  // 4/3
-        for (int k = 0; k < 4; ++k) {
-            const double u = toFloat31(p[k] ^ 0x80000000u);
-            const double x = std::min(1.0, std::fabs(round32(toFloat31(p[k]) * half)));
-            const double sq = round32(u * u);
-            const double a = round32(1.0 - x);
-            const double a3 = round32(round32(a * a) * a);
-            out[k] = round32(sq - round32(a3 * c));
-        }
-    }
-
-    // 0x120FB5, one oscillator: the core on the phases minus the core half a cycle away; the new phase.
-    static std::uint32_t triangle(std::uint32_t inc, std::uint32_t phase, float increment, double* out) {
-        using adr_detail::round32;
-        const double f4 = double(increment);
-        // 0.5 / inc: RECIPS, then two Newton steps; stored at DM(-10, I4)
-        double r = double(fx::sharc::recips(increment));
-        double e = round32(r * f4), q = round32(r * 0.5);
-        r = round32(2.0 - e);
-        e = round32(r * e), q = round32(r * q);
-        r = round32(2.0 - e);
-        const double half = double(adr_detail::storeF32(round32(r * q)));
-        const std::uint32_t p0 = phase + inc, p1 = phase + 2 * inc, p2 = p0 + 2 * inc, p3 = p1 + 2 * inc;
-        const std::uint32_t p[4] = {p0, p1, p2, p3};
-        const std::uint32_t h[4] = {p0 - 0x80000000u, p1 - 0x80000000u, p2 - 0x80000000u, p3 - 0x80000000u};
-        double c = f4, first[4], second[4];
-        parabola(p, half, c, first);
-        parabola(h, half, c, second);
-        for (int k = 0; k < 4; ++k) out[k] = round32(double(store(first[k])) - second[k]);  // first stored, DM(-32..-26, I4)
-        return p3;
-    }
-
-    // 0x12495B on the phases of 0x120B1D: four samples, the new phase.
-    static std::uint32_t sine(std::uint32_t inc, std::uint32_t phase, double* out) {
-        const std::uint32_t p0 = phase + inc, p1 = phase + 2 * inc, p2 = p0 + 2 * inc, p3 = p1 + 2 * inc;
-        const std::uint32_t q[4] = {p0 - 0xC0000000u, p1 - 0xC0000000u, p2 - 0xC0000000u, p3 - 0xC0000000u};
-        sineCore(q, out);
-        return p3;
-    }
+    // 0x124901 scales its c by 4/3 at each call.
+    static double parabolaScale(double c) { return adr_detail::round32(c * double(std::bit_cast<float>(0x3FAAAA8Fu))); }
     // v = 2^(4c) from kSqueezeBits at FIX(c BY 30): bits 23..30 the index, bits 0..22 the fraction.
     static double squeezeFactor(double c) {
         using adr_detail::round32;
-        const std::uint32_t r4 = std::uint32_t(std::int64_t(std::nearbyint(std::ldexp(c, 30))));
+        const std::uint32_t r4 = std::uint32_t(std::int64_t(std::nearbyint(c * 0x1p30)));
         const std::uint32_t i = (r4 >> 23) & 0xFFu;
         const double frac = toFloat31((r4 & 0x7FFFFFu) << 8);
         const double a = std::bit_cast<float>(kSqueezeBits[i]), b = std::bit_cast<float>(kSqueezeBits[i + 1]);
@@ -1623,54 +1320,11 @@ private:
         if (lo > 0x80000000u || (lo == 0x80000000u && (hi & 1))) ++hi;
         return std::uint32_t(hi);
     }
-    // 0x12495B on four words q: x = |q / 2^30| - 1, the polynomial.
-    static void sineCore(const std::uint32_t* q, double* out) {
-        using adr_detail::round32;
-        constexpr double kOffset = -1.0;                                    // DM(0xC2268)
-        constexpr double c12 = double(std::bit_cast<float>(0x3FC90FACu));   // DM(0xC2270)
-        constexpr double c14 = double(std::bit_cast<float>(0xBF25591Eu));   // DM(0xC2272)
-        constexpr double c16 = double(std::bit_cast<float>(0x3DA2ACAAu));   // DM(0xC2274)
-        constexpr double c18 = double(std::bit_cast<float>(0xBB8DEBE6u));   // DM(0xC2276)
-        for (int k = 0; k < 4; ++k) {
-            const double x = round32(std::fabs(double(std::int32_t(q[k])) * 0x1p-30) + kOffset);
-            const double x2 = round32(x * x);
-            double t = round32(round32(c18 * x2) + c16);
-            t = round32(round32(t * x2) + c14);
-            t = round32(round32(t * x2) + c12);
-            out[k] = round32(t * x);
-        }
-    }
-
-    // 0x1247F6, one oscillator: minus the saw on the phases, plus the saw w behind; the new phase.
-    static std::uint32_t pulse(std::uint32_t inc, std::uint32_t phase, std::uint32_t w, double* out,
-                               double scale = 1.0) {
-        using adr_detail::round32;
-        const double f4 = toFloat31(inc);
-        const double g = round32(scale * round32((round32(std::clamp(round32(double(std::bit_cast<float>(0x3EB0F34Du)) - f4),
-                                                                  -double(std::bit_cast<float>(0x3DEBEF11u)),
-                                                                  double(std::bit_cast<float>(0x3DEBEF11u))) +
-                                                          double(std::bit_cast<float>(0x3DEBEF11u)))) *
-                                                  double(std::bit_cast<float>(0x408AE2EAu))));
-        double r = double(fx::sharc::recips(adr_detail::storeF32(f4)));
-        double e = round32(r * f4), q = round32(r * 0.5);
-        r = round32(2.0 - e);
-        e = round32(r * e), q = round32(r * q);
-        r = round32(2.0 - e);
-        const double half = round32(r * q);
-        const auto saw = [&](std::uint32_t p) {
-            const double u = toFloat31(p ^ 0x80000000u);
-            double x = std::min(1.0, std::fabs(round32(toFloat31(p) * half)));
-            x = round32(1.0 - x);
-            x = round32(x * x);
-            return round32(u - std::copysign(x, u));
-        };
-        const std::uint32_t p0 = phase + inc, p1 = phase + 2 * inc, p2 = p0 + 2 * inc, p3 = p1 + 2 * inc;
-        const std::uint32_t p[4] = {p0, p1, p2, p3};
-        for (int k = 0; k < 4; ++k) {
-            const float first = store(round32(0.0 - round32(saw(p[k]) * g)));  // M0 = 0, stored
-            out[k] = double(store(round32(double(first) + round32(saw(p[k] - w) * g))));
-        }
-        return p3;
+    // 0x1247F6, one oscillator: minus the saw on the phases, plus the saw w behind.
+    static __m256d pulse(std::uint32_t inc, __m128i p, std::uint32_t w, double scale) {
+        const double f4 = toFloat31(inc), half = newton(f4, 0.5), g = adr_detail::round32(scale * sawGainRegister(f4));
+        const __m256d first = lanes::stored(lanes::sub(_mm256_setzero_pd(), lanes::mul(lanes::smoothSaw(p, half), g)));  // M0 = 0, stored
+        return lanes::stored(lanes::add(first, lanes::mul(lanes::smoothSaw(lanes::plus(p, 0u - w), half), g)));
     }
 
     Routine routine_ = Routine::Saw;

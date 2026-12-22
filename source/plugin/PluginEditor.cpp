@@ -9,6 +9,7 @@
 #include "nordvst_build_info.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -146,9 +147,10 @@ NordVstEditor::NordVstEditor(NordVstProcessor& processor)
     noEntry_ = noEntrySign();
     addChildComponent(browser_);
     browser_.onOpen = [this](int index, bool shift) {
-        open(browsing_, index, shift);
+        if (const auto& item = items_[std::size_t(index)]; item.index >= 0) open(item.walk, item.index, shift);
         refreshBrowser();
     };
+    browser_.onStar = [this](int item) { toggleStar(item); };
     browser_.onPlace = [this](int place) {
         apply(places::choose(place, focus()));
         // to its tab, unless the one open loads on it already
@@ -160,13 +162,20 @@ NordVstEditor::NordVstEditor(NordVstProcessor& processor)
         refreshBrowser();
     };
     browser_.onTab = [this](int tab) {
-        browsing_ = kTabWalks[std::size_t(tab)];
+        starred_ = tab == oled::kFavouritesTab;
+        if (!starred_) browsing_ = kTabWalks[std::size_t(tab)];
         showBrowser();
+    };
+    browser_.onGroup = [this](int group) {
+        if (starred_) browsing_ = kTabWalks[std::size_t(group)];
+        refreshBrowser();
     };
     browser_.onFolder = [this] {
         processor_.patchFolder().createDirectory();
         processor_.patchFolder().startAsProcess();   // Explorer, on Windows
     };
+    browser_.onHover = [this](juce::Rectangle<int> part) { hoverTip_.standOff(part + browser_.getPosition(), false); };
+    browser_.onTyping = [this] { releaseKeys(); };   // keyStateChanged() hears no more of them
     browser_.onClose = [this] {
         browser_.setVisible(false);
         listPrograms();   // a patch dropped in the patch folder while the window was open
@@ -210,6 +219,7 @@ void NordVstEditor::listSounds() {
     for (const auto& f : samples_) sampleNames_.add(f.getFileNameWithoutExtension());
     for (const auto& f : pianos_) pianoNames_.add(f.getFileNameWithoutExtension());
     listed_.reset();
+    starsShown_ = 0;
     auto heads = std::make_shared<std::pair<SoundHeads, SoundHeads>>();
     heads_.request(
         [heads, samples = samples_, pianos = pianos_] {
@@ -236,6 +246,7 @@ void NordVstEditor::onFrame() {
         grabKeyboardFocus();
     for (const auto& r : frameChanges()) repaint(r);
     endPanic();
+    if (const bool lit = rack::litMorphs(values()) != 0; !storing_ && lit != (page_ == Page::morph)) showPage(lit ? Page::morph : Page::none);   // the host moved a key
     if (browser_.isVisible()) refreshBrowser();   // the host or the panel moved a layer
     // a button or a lamp held down long enough (a SYNTH layer's button flips its ON), once a press
     const auto hold = [this](const auto& part) {
@@ -340,6 +351,9 @@ juce::RectangleList<int> NordVstEditor::frameChanges() {
     const bool reduces = metersNow - reducedAt_[std::size_t(processor_.fxFocusedLayer())] < rack::kCompActiveHoldMs;
     moved = moved || reduces != compActive_;
     compActive_ = reduces;
+    const auto addLamp = [&](std::size_t i) { add(spriteBox(rack::kLamps[i].sprite, rack::kLamps[i].x, rack::kLamps[i].y)); };
+    for (const auto& [i, id] : shown_.morphs)
+        if (const int level = lampLevel(processor_.morph(id).glow()); std::exchange(shown_.lamps[i], level) != level) addLamp(i);
     if (!moved) return region;
     auto now = shown();
     if (shown_.knobs.empty()) {
@@ -351,7 +365,7 @@ juce::RectangleList<int> NordVstEditor::frameChanges() {
                 add(spriteBox(a.side < 0 ? "arrow_left" : "arrow_right", a.x, a.y));
             }
         for (std::size_t i = 0; i < std::size(rack::kLamps); ++i)
-            if (now.lamps[i] != shown_.lamps[i]) add(spriteBox(rack::kLamps[i].sprite, rack::kLamps[i].x, rack::kLamps[i].y));
+            if (now.lamps[i] != shown_.lamps[i]) addLamp(i);
         for (std::size_t i = 0; i < std::size(rack::kKnobs); ++i)
             if (now.knobs[i] != shown_.knobs[i]) add(knobBox(rack::kKnobs[i]));
         for (std::size_t i = 0; i < std::size(rack::kFaders); ++i)
@@ -376,7 +390,10 @@ NordVstEditor::Shown NordVstEditor::shown() const {
     };
     Shown s;
     for (const auto& arrow : rack::kArrows) s.arrows.push_back(rack::arrowLit(arrow, values, layer));
-    for (const auto& lamp : rack::kLamps) s.lamps.push_back(rack::lit(lamp, values, layer));
+    for (const auto& lamp : rack::kLamps) {
+        if (lamp.kind == rack::Lamp::morph) s.morphs.emplace_back(s.lamps.size(), rack::resolved(lamp.param, layer));
+        s.lamps.push_back(lampLevel(rack::glow(lamp, values, layer)));
+    }
     for (const auto& knob : rack::kKnobs)
         s.knobs.push_back(knob.param != nullptr ? int(std::lround(level(knob.param) * float(rack::kKnobFrames - 1)))
                                                 : knob.frame);
@@ -428,11 +445,25 @@ Focus NordVstEditor::focus() const {
     f.compActive = compActive_;
     const auto offers = processor_.pianoOffers();
     f.pianoTimbres = offers.timbres, f.pianoSoftRelease = offers.softRelease;
-    f.morphed = [this](const std::string& id) { return processor_.morphed(juce::String(id)); };
+    f.glow = [this](const std::string& id) { return processor_.morph(id).glow(); };
     if (const int type = pianoType(pianoNames_.indexOf(processor_.pianoName())); type >= 0) f.pianoType = nordvst::pianotypes::kOptions[type];
     if (list_) f.list = kWalkNames[std::size_t(*list_)];
     f.page = kPageNames[std::size_t(page_)];
     return f;
+}
+
+std::optional<nordvst::panel::MorphSource> NordVstEditor::litMorph() const {
+    const int lit = rack::litMorphs(values());
+    if (page_ != Page::morph || lit == 0) return {};
+    return nordvst::panel::MorphSource(std::countr_zero(unsigned(lit)));
+}
+
+std::optional<nordvst::panel::MorphSource> NordVstEditor::assigning(const juce::String& id) const {
+    return processor_.morphable(id) ? litMorph() : std::nullopt;
+}
+
+float NordVstEditor::standing(const juce::RangedAudioParameter& knob, std::optional<nordvst::panel::MorphSource> source) const {
+    return juce::jlimit(0.0f, 1.0f, knob.getValue() + (source ? processor_.morphDepth(*source, knob.paramID) : 0.0f));
 }
 
 void NordVstEditor::clearMorphs(int sources) {
@@ -520,7 +551,11 @@ void NordVstEditor::paint(juce::Graphics& g) {
     for (std::size_t i = 0; i < std::size(rack::kArrows); ++i)
         if (const auto& arrow = rack::kArrows[i]; s.arrows[i]) at(arrow.side < 0 ? "arrow_left" : "arrow_right", arrow.x, arrow.y);
     for (std::size_t i = 0; i < std::size(rack::kLamps); ++i)
-        if (s.lamps[i]) at(rack::kLamps[i].sprite, rack::kLamps[i].x, rack::kLamps[i].y);
+        if (s.lamps[i] > 0) {
+            g.setOpacity(float(s.lamps[i]) / float(kLampFull));   // the sprite is the lamp lit, over the sheet's dark one
+            at(rack::kLamps[i].sprite, rack::kLamps[i].x, rack::kLamps[i].y);
+        }
+    g.setOpacity(1.0f);
     if (const auto it = sprites_.find("knob"); it != sprites_.end() && it->second.isValid()) {
         const int side = rack::kKnobFrame;
         for (std::size_t i = 0; i < std::size(rack::kKnobs); ++i) {
@@ -593,6 +628,7 @@ oled::Oled NordVstEditor::menuScreen() const {
         return oled::clockScreen({.bpm = int(std::lround(host > 0.0 ? host : nordvst::fx::kSlowestBpm + double(raw("clock.tempo")))), .external = host > 0.0,
                                   .beat = processor_.clockBeat(), .sync = int(raw("clock.kbs") + 0.5f)});
     }
+    if (const auto lit = litMorph(); page == Page::morph && lit) return oled::morphScreen(rack::kMorphKeys[int(*lit)].name);
     if (page == Page::transpose) return oled::transposeScreen(int(raw("transp.value") + 0.5f) + nordvst::ns4::field("common.transposeValue").min);
     if (page == Page::storeAs) return oled::nameScreen(storing_->as);
     if (page == Page::storeCategory) return oled::categoryScreen(storing_->as.category);
@@ -619,7 +655,7 @@ oled::Oled NordVstEditor::menuScreen() const {
         const auto& groups = groupNames(w);
         v.listing = true;
         v.sort = sort_;
-        v.title = oled::kBrowserTabs[std::size_t(std::find(kTabWalks.begin(), kTabWalks.end(), w) - kTabWalks.begin())];
+        v.title = oled::kBrowserTabs[std::size_t(tabOf(w))];
         if (const int place = placeOf(w); place >= 0) {
             if (!patchKind(w)) v.title += std::string(" ") + places::kPlaces[place].letter;
             v.layers = layerTabs(w);
@@ -712,7 +748,8 @@ NordVstEditor::MenuParts NordVstEditor::menuParts() const {
         if (page_ == Page::storeTo) m.store = at(s.store), m.back = at(s.back), m.on = at(s.on), m.up = at(s.up), m.down = at(s.down);
         if (page_ == Page::settings) {
             const auto o = oled::settingsBoxes({settingsPage_, settingsRow_, {}, {}, confirming_});   // the boxes need no values
-            m.back = at(o.back), m.on = at(o.on), m.less = at(o.less), m.more = at(o.more), m.reset = at(o.reset), m.yes = at(o.yes);
+            m.back = at(o.back), m.on = at(o.on), m.less = at(o.less), m.more = at(o.more), m.reset = at(o.reset), m.no = at(o.no), m.yes = at(o.yes);
+            if (confirming_) m.list = {};   // NO is the way out
             for (std::size_t r = 0; r < m.settings.size(); ++r) m.settings[r] = at(o.rows[r]);
         }
         return m;
@@ -794,6 +831,10 @@ bool NordVstEditor::keyPressed(const juce::KeyPress& key) {
         repaint();
         return true;
     }
+    if (page_ == Page::morph && key == juce::KeyPress::escapeKey) {
+        showPage(Page::none);
+        return true;
+    }
     if (!standalone_) return false;
     const auto c = juce::CharacterFunctions::toUpperCase(key.getTextCharacter());
     if (c == 'W' || c == 'X') {
@@ -824,7 +865,9 @@ bool NordVstEditor::keyStateChanged(bool) {
     return used;
 }
 
-void NordVstEditor::focusLost(FocusChangeType) { releaseKeys(); }
+void NordVstEditor::focusOfChildComponentChanged(FocusChangeType) {
+    if (!hasKeyboardFocus(true)) releaseKeys();   // the browser window hands the keys it does not use on
+}
 
 void NordVstEditor::releaseKeys() {
     for (auto& note : held_)
@@ -850,6 +893,7 @@ nordvst::hover::Display NordVstEditor::displayAt(juce::Point<float> at) const {
         if (m.back.contains(at) || m.on.contains(at)) return D::settingsPages;
         if (m.less.contains(at) || m.more.contains(at)) return D::settingsArrows;
         if (m.reset.contains(at)) return D::reset;
+        if (m.no.contains(at)) return D::no;
         if (m.yes.contains(at)) return D::yes;
         for (std::size_t r = 0; r < m.settings.size(); ++r)
             if (m.settings[r].contains(at))
@@ -890,17 +934,21 @@ nordvst::hover::Display NordVstEditor::displayAt(juce::Point<float> at) const {
 NordVstEditor::Hover NordVstEditor::hoverAt(juce::Point<float> at) const {
     namespace hover = nordvst::hover;
     Hover h;
-    std::string name;
+    hover::Part part;
     if (const auto screen = dots("menu"); screen.contains(at)) {
-        name = hover::nameOf(displayAt(at));
+        part.name = hover::nameOf(displayAt(at));
         h.part = screen.getSmallestIntegerContainer(), h.above = true;   // off the whole display, which is being read
     } else {
         const auto p = toRack(at);
-        auto part = hover::partAt(p.x, p.y, values(), focus());
+        part = hover::partAt(p.x, p.y, values(), focus());
         h.part = fromRack(part.x0, part.y0, part.x1, part.y1).getSmallestIntegerContainer(), h.above = part.above;
-        name = std::move(part.name);
     }
-    const auto text = hover::textOf(name);
+    if (const auto morph = processor_.morph(part.param); morph.any()) {
+        h.text = juce::String::fromUTF8(hover::morphText(hover::textOf(part.control), part.param, values(), morph).c_str());
+        h.live = true;
+        return h;
+    }
+    const auto text = hover::textOf(part.name);
     h.text = juce::String::fromUTF8(text.data(), int(text.size()));
     h.unbuilt = hover::unbuilt(text);
     return h;
@@ -909,7 +957,7 @@ NordVstEditor::Hover NordVstEditor::hoverAt(juce::Point<float> at) const {
 juce::String NordVstEditor::getTooltip() {
     const auto h = hoverAt(getMouseXYRelative().toFloat());
     hoverTip_.standOff(h.part, h.above);
-    return h.text;
+    return hoverTip_.told(h.text, h.live);
 }
 
 // The hint leaves as the mouse comes for what it covers.
@@ -921,7 +969,8 @@ void NordVstEditor::mouseMove(const juce::MouseEvent& event) {
 
 void NordVstEditor::mouseDown(const juce::MouseEvent& event) {
     pressedKnob_ = nullptr;
-    hoverTip_.hideTip();
+    hoverTip_.putAway();
+    browser_.setTyping(false);
     if (std::exchange(keptUntil_, 0) != 0) repaint();   // what is pressed may show on its display
     if (dots("menu").contains(event.position)) {
         const auto at = event.position;
@@ -1004,8 +1053,9 @@ void NordVstEditor::mouseDown(const juce::MouseEvent& event) {
     pressedAt_ = juce::Time::getMillisecondCounter();
     holdDone_ = pressed_ != nullptr && rack::wakes(*pressed_, values());
     if (!target.drag.empty()) grab(target.drag);
-    // during a STORE the Stage 4's TAP/SET and TRANSP do nothing (OS v1.66, run 2026-12-16); PIANO INFO likewise, ASSUMED
-    if (storing_ && target.command == rack::Command::page && pageNamed(target.page) != Page::storeAs) return repaint();
+    // during a STORE the Stage 4's TAP/SET and TRANSP do nothing (OS v1.66, run 2026-12-16); PIANO INFO and MORPH ASSIGN
+    // likewise, ASSUMED
+    if (storing_ && ((target.command == rack::Command::page && pageNamed(target.page) != Page::storeAs) || target.command == rack::Command::morph)) return repaint();
     switch (target.command) {
     // PAGE and BANK move through the banks of what is walked; a raw sound's list has none. Over a
     // sorted list PAGE goes to the next category (manual p. 41), or letter
@@ -1022,6 +1072,9 @@ void NordVstEditor::mouseDown(const juce::MouseEvent& event) {
         else if (!storing_) move(Move::bank, target.step, walk());
         break;
     case rack::Command::programStore: storing_ ? storeOn() : storeProgram(); break;
+    case rack::Command::morph:   // the Stage 4 holds the key, or taps it twice (manual p. 39): a mouse has one click
+        apply(target.edits);
+        return showPage(rack::litMorphs(values()) != 0 ? Page::morph : Page::none);
     case rack::Command::clearMorph: clearMorphs(target.morphs); break;
     case rack::Command::soundInit: soundInit(); break;
     case rack::Command::page: {
@@ -1083,17 +1136,28 @@ void NordVstEditor::mouseDrag(const juce::MouseEvent& event) {
     }
     if (dragging_ == nullptr) return;
     const float travel = event.mods.isShiftDown() ? kDragTravelPx / nordvst::panel::kFine : kDragTravelPx;
-    dragging_->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, dragStart_ + up / travel));
-    showHint(dragging_->paramID.toStdString());
+    turn(*dragging_, juce::jlimit(0.0f, 1.0f, dragStart_ + up / travel), dragMorph_);
+}
+
+void NordVstEditor::turn(juce::RangedAudioParameter& knob, float value, std::optional<nordvst::panel::MorphSource> source) {
+    if (source) {
+        const float gap = value - knob.getValue();   // back on the start, within half a step of 127: no Morph (manual p. 39)
+        processor_.setMorphDepth(*source, knob.paramID, std::abs(gap) < 0.5f / 127.0f ? 0.0f : gap);
+    } else
+        knob.setValueNotifyingHost(value);
+    showHint(knob.paramID.toStdString(), source);
     repaint();
 }
+
+void NordVstEditor::tellHost() { processor_.updateHostDisplay(juce::AudioProcessorListener::ChangeDetails().withNonParameterStateChanged(true)); }
 
 void NordVstEditor::grab(const juce::String& id) {
     auto* param = processor_.state().getParameter(id);
     if (param == nullptr) return;
-    param->beginChangeGesture();
+    dragMorph_ = assigning(id);
+    if (!dragMorph_) param->beginChangeGesture();
     dragging_ = pressedKnob_ = param;
-    dragStart_ = param->getValue();
+    dragStart_ = standing(*param, dragMorph_);
 }
 
 void NordVstEditor::pressTapSet() {
@@ -1152,15 +1216,15 @@ void NordVstEditor::transposeDown(juce::Point<float> at) {
     else if (m.number.contains(at)) grab("transp.value");
 }
 
-void NordVstEditor::showHint(const std::string& param) {
-    if (auto hint = rack::knobHint(param, values())) {
+void NordVstEditor::showHint(const std::string& param, std::optional<nordvst::panel::MorphSource> source) {
+    if (auto hint = source ? rack::morphHint(param, values(), standing(*processor_.state().getParameter(param), source)) : rack::knobHint(param, values())) {
         hint_ = std::move(hint);
         hintUntil_ = juce::Time::getMillisecondCounter() + rack::kHintMs;
     }
 }
 
 void NordVstEditor::mouseUp(const juce::MouseEvent&) {
-    if (dragging_ != nullptr) dragging_->endChangeGesture();
+    if (dragging_ != nullptr) dragMorph_ ? tellHost() : dragging_->endChangeGesture();
     dragging_ = nullptr;
     stepping_ = rack::Command::none;
     pressedLamp_ = nullptr;
@@ -1172,16 +1236,16 @@ void NordVstEditor::mouseUp(const juce::MouseEvent&) {
 
 void NordVstEditor::mouseDoubleClick(const juce::MouseEvent&) {
     // JUCE sends it after the second release: the knob that press grabbed goes to its default,
-    // in a gesture of its own
-    if (pressedKnob_ != nullptr) turnTo(*pressedKnob_, pressedKnob_->getDefaultValue());
+    // in a gesture of its own; its Morph, back on its start
+    if (pressedKnob_ == nullptr) return;
+    const auto source = assigning(pressedKnob_->paramID);
+    turnTo(*pressedKnob_, source ? pressedKnob_->getValue() : pressedKnob_->getDefaultValue(), source);
 }
 
-void NordVstEditor::turnTo(juce::RangedAudioParameter& knob, float value) {
-    knob.beginChangeGesture();
-    knob.setValueNotifyingHost(value);
-    knob.endChangeGesture();
-    showHint(knob.paramID.toStdString());
-    repaint();
+void NordVstEditor::turnTo(juce::RangedAudioParameter& knob, float value, std::optional<nordvst::panel::MorphSource> source) {
+    if (!source) knob.beginChangeGesture();
+    turn(knob, value, source);
+    source ? tellHost() : knob.endChangeGesture();
 }
 
 void NordVstEditor::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) {
@@ -1198,7 +1262,8 @@ void NordVstEditor::mouseWheelMove(const juce::MouseEvent& event, const juce::Mo
     const int count = parameter(id)->optionCount;
     if (count < 2) {
         const float steps = shift ? 1.0f : rack::kWheelSteps;
-        if (turned != 0.0f) turnTo(*param, juce::jlimit(0.0f, 1.0f, param->getValue() + turned * steps / 127.0f));
+        const auto source = assigning(id);
+        if (turned != 0.0f) turnTo(*param, juce::jlimit(0.0f, 1.0f, standing(*param, source) + turned * steps / 127.0f), source);
         return;
     }
     if (std::exchange(wheeled_, id) != id) options_ = 0.0f;   // a list
@@ -1226,6 +1291,8 @@ NordVstEditor::Page NordVstEditor::pageNamed(std::string_view name) {
 }
 
 void NordVstEditor::showPage(Page page) {
+    if (page != Page::morph) apply(rack::lightMorph(0, values()));   // another page, or none, ends MORPH ASSIGN
+    const bool had = storing_ || page_ == Page::morph;   // the keyboard
     page_ = page;
     message_.reset(), hint_.reset();   // either would hide the page
     repaint();
@@ -1235,10 +1302,13 @@ void NordVstEditor::showPage(Page page) {
         const auto name = juce::File::createLegalFileName(juce::String(oled::plain(loadedTitle().toStdString()))).substring(0, int(oled::kNameLength)).trim();
         // the category from the file: the lists' is the last scan's
         storing_ = Storing{{name.toStdString(), categoryRow(NordVstProcessor::patchCategory(processor_.programFile()).toStdString()), name.length()}, {}};
-        setWantsKeyboardFocus(true);   // in a host too, which has the keyboard otherwise
-        if (isShowing()) grabKeyboardFocus();
-    } else if (!stores && storing_) {
+    } else if (!stores)
         storing_.reset();
+    const bool typed = stores || page == Page::morph;   // a name, or Escape
+    if (typed && !had) {   // in a host too, which has the keyboard otherwise
+        setWantsKeyboardFocus(true);
+        if (isShowing()) grabKeyboardFocus();
+    } else if (!typed && had) {
         setWantsKeyboardFocus(standalone_);
         if (!standalone_) giveAwayKeyboardFocus();
     }
@@ -1267,6 +1337,7 @@ void NordVstEditor::settingsDown(juce::Point<float> at) {
     namespace s = nordvst::settings;
     const auto m = menuParts();
     if (confirming_) {
+        if (m.no.contains(at)) return leavePage();
         if (!m.yes.contains(at)) return;
         confirming_ = false;
         const auto folder = NordVstProcessor::defaultPatchFolder();
@@ -1306,7 +1377,7 @@ void NordVstEditor::stepSetting(int direction) {
     if (!s::step(settingsPage_, settingsRow_, direction, project, global)) return;
     if (!(project == processor_.projectSettings())) {
         processor_.setProjectSettings(project);
-        processor_.updateHostDisplay(juce::AudioProcessorListener::ChangeDetails().withNonParameterStateChanged(true));   // the project changed
+        tellHost();   // the project changed
     }
     if (!(global == NordVstProcessor::globalSettings())) {
         NordVstProcessor::setGlobalSettings(global);
@@ -1355,6 +1426,7 @@ bool NordVstEditor::stepPage(int direction) {
     case Page::storeTo: stepPlace(direction); break;
     case Page::settings: stepSetting(direction); return true;
     case Page::none:
+    case Page::morph:
     case Page::pianoInfo: return false;
     }
     repaint();
@@ -1451,7 +1523,7 @@ bool NordVstEditor::storeAt(const juce::String& name, int category, const nordvs
 
 void NordVstEditor::setSplit(const nordvst::zones::Split& split) {
     processor_.setSplit(split);
-    processor_.updateHostDisplay(juce::AudioProcessorListener::ChangeDetails().withNonParameterStateChanged(true));
+    tellHost();
     repaint();   // the zone lamps follow too
 }
 
@@ -1662,28 +1734,93 @@ std::vector<nordvst::ProgramBrowser::Group> NordVstEditor::browserGroups(Walk w)
     return groups;
 }
 
+std::vector<nordvst::Favourite> NordVstEditor::asFavourites(Walk w) const {
+    const auto kind = patchKind(w);
+    const juce::String walk(kWalkNames[std::size_t(w)].data());
+    const auto& files = walked(w);
+    std::vector<nordvst::Favourite> all;
+    for (int i = 0; i < files.size(); ++i)
+        all.push_back({walk, kind ? juce::String(library().sources[library().of(*kind).places[std::size_t(i)].source].name) : juce::String(), files[i].getFileName()});
+    return all;
+}
+
+void NordVstEditor::showStars() {
+    const auto& favourites = NordVstProcessor::favourites();
+    starsShown_ = favourites.revision();
+    items_.clear();
+    std::vector<nordvst::ProgramBrowser::Group> groups;
+    juce::StringArray names;
+    if (starred_) {   // a group a kind, each favourite once
+        for (const auto w : kTabWalks) {
+            groups.push_back({juce::String(std::string(oled::kBrowserTabs[std::size_t(tabOf(w))])), {}});
+            const auto files = nordvst::found(favourites.all(), asFavourites(w));
+            for (std::size_t f = 0; f < files.size(); ++f) {
+                const auto& favourite = favourites.all()[f];
+                if (favourite.kind != kWalkNames[std::size_t(w)].data()) continue;
+                groups.back().items.push_back(int(items_.size()));
+                items_.push_back({favourite, w, files[f].empty() ? -1 : files[f].front(), true});
+                names.add(juce::File::createFileWithoutCheckingPath(favourite.name).getFileNameWithoutExtension());
+            }
+        }
+    } else {
+        auto files = asFavourites(browsing_);
+        const auto of = nordvst::found(favourites.all(), files);
+        for (auto& file : files) items_.push_back({std::move(file), browsing_, int(items_.size()), false});
+        for (std::size_t f = 0; f < of.size(); ++f)   // as it was kept: one since moved is there under its source before
+            for (const int i : of[f]) items_[std::size_t(i)].favourite = favourites.all()[f], items_[std::size_t(i)].star = true;
+    }
+    std::vector<oled::BrowserView::Mark> marks;
+    for (const auto& item : items_) marks.push_back({item.star, item.index < 0, true});
+    browser_.setMarks(std::move(marks));
+    if (starred_) browser_.refill(std::move(groups), names);
+}
+
+void NordVstEditor::toggleStar(int index) {
+    const auto item = items_[std::size_t(index)];
+    if (!NordVstProcessor::favourites().set(item.favourite, !item.star)) say("NOT STORED", "Favourites", kErrorMs);
+    refreshBrowser();
+}
+
 void NordVstEditor::openBrowser() {
     browsing_ = walk();
+    starred_ = false;
     showBrowser();
     browser_.setVisible(true);
     browser_.grabKeyboardFocus();
 }
 
 void NordVstEditor::showBrowser() {
+    if (starred_) {
+        browser_.show(oled::kFavouritesTab, std::nullopt, std::vector<nordvst::ProgramBrowser::Group>(kTabWalks.size()), {}, -1);
+        showStars();
+        browser_.choose(tabOf(browsing_));
+        return refreshBrowser();
+    }
     const auto [files, current] = listing(browsing_);
     juce::StringArray names;
     for (const auto& f : files) names.add(f.getFileNameWithoutExtension());
     if (browsing_ == Walk::samples || browsing_ == Walk::synthPresets) synthTab_ = browsing_;
     refreshBrowser();   // the layers first: they leave the groups less room
-    const int tab = int(std::find(kTabWalks.begin(), kTabWalks.end(), browsing_) - kTabWalks.begin());
-    browser_.show(tab, patchKind(browsing_), browserGroups(browsing_), names, current);
+    browser_.show(tabOf(browsing_), patchKind(browsing_), browserGroups(browsing_), names, current);
+    showStars();
 }
 
 void NordVstEditor::refreshBrowser() {
+    auto& favourites = NordVstProcessor::favourites();
+    if (const auto now = juce::Time::getMillisecondCounter(); now - starsReadAt_ >= kStarsMs) {
+        starsReadAt_ = now;
+        favourites.refresh();
+    }
+    if (starsShown_ != favourites.revision()) showStars();   // set in another instance, or the files listed again
     std::vector<oled::BrowserView::Place> shown;
     for (int i = 0; i < places::kCount; ++i) shown.push_back({places::kPlaces[i].name, soundOf(i), places::lit(i, values())});
     browser_.setPlaces(std::move(shown), placeOf(browsing_));
-    browser_.setCurrent(listing(browsing_).current);
+    int current = listing(browsing_).current;
+    if (starred_) {
+        const auto at = std::find_if(items_.begin(), items_.end(), [&](const Item& i) { return i.walk == browsing_ && i.index == current && current >= 0; });
+        current = at == items_.end() ? -1 : int(at - items_.begin());
+    }
+    browser_.setCurrent(current);
 }
 
 NordVstEditor::Library NordVstEditor::readLibrary(const juce::File& folder, const std::function<bool()>& stop) {
@@ -1713,6 +1850,7 @@ void NordVstEditor::listPrograms() {
     processor_.patchFolder().createDirectory();
     library_ = readLibrary(processor_.patchFolder());
     listed_.reset();
+    starsShown_ = 0;   // the window's are of the files before
 }
 
 void NordVstEditor::storeProgram() {
